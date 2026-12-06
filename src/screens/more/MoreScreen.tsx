@@ -39,7 +39,7 @@ export const MODULES: { key: ModuleScreen; title: string; subtitle: string; Icon
     subtitle: 'Exporter / importer (.json) vers un nouveau téléphone',
     Icon: CloudUpload,
   },
-  { key: 'SETTINGS', title: 'Sécurité & Réglages', subtitle: 'Code PIN, biométrie, sauvegarde', Icon: ShieldCheck },
+  { key: 'SETTINGS', title: 'Sécurité & Réglages', subtitle: 'Code PIN, biométrie, notifications, mises à jour', Icon: ShieldCheck },
   { key: 'TRASH', title: 'Corbeille', subtitle: 'Restaurer les éléments supprimés', Icon: Trash2 },
 ];
 

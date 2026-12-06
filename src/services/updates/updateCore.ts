@@ -3,7 +3,7 @@
  * Module pur (testable sous Node sans dépendance React Native).
  */
 
-export const GITHUB_REPO_OWNER = 'krsidoine7-svg';
+export const GITHUB_REPO_OWNER = 'chepa-BuildSphere';
 export const GITHUB_REPO_NAME = 'getou';
 export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
 export const GITHUB_MANIFEST_RAW = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/app.json`;

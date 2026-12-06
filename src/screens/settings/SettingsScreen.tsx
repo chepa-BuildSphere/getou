@@ -249,125 +249,7 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* SECTION 2 : SÉCURITÉ MATÉRIELLE & PIN */}
-        <Text style={styles.sectionHeader}>Sécurité d'Accès</Text>
-        <View style={styles.card}>
-          {/* Biométrie */}
-          <View style={styles.itemRow}>
-            <View style={styles.iconWrap}>
-              <Fingerprint size={20} color={colors.primary.DEFAULT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>{biometryType}</Text>
-              <Text style={styles.itemSub}>
-                {biometricAvailable
-                  ? 'Déverrouillage rapide sans saisir le PIN'
-                  : 'Capteur biométrique non disponible'}
-              </Text>
-            </View>
-            {busyBio ? (
-              <ActivityIndicator size="small" color={colors.primary.DEFAULT} />
-            ) : (
-              <Switch
-                value={isBioOn}
-                onValueChange={handleToggleBio}
-                disabled={!biometricAvailable}
-                trackColor={{ false: colors.surface.border, true: colors.primary.light }}
-                thumbColor={isBioOn ? colors.primary.DEFAULT : colors.surface.card}
-              />
-            )}
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Code PIN */}
-          <Pressable
-            onPress={() => setPinModalOpen(true)}
-            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View style={styles.iconWrap}>
-              <KeyRound size={20} color={colors.primary.DEFAULT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>Code PIN de sécurité</Text>
-              <Text style={styles.itemSub}>Haché en PBKDF2 avec clé matérielle</Text>
-            </View>
-            <Text style={styles.actionLink}>Changer</Text>
-            <ChevronRight size={18} color={colors.text.muted} />
-          </Pressable>
-
-          <View style={styles.divider} />
-
-          {/* Verrouiller maintenant */}
-          <Pressable
-            onPress={() => lockSession()}
-            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View style={[styles.iconWrap, { backgroundColor: colors.accent.warningBg }]}>
-              <Lock size={18} color={colors.accent.warning} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>Verrouiller l'application</Text>
-              <Text style={styles.itemSub}>
-                Ferme immédiatement la session active
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.text.muted} />
-          </Pressable>
-        </View>
-
-        {/* SECTION 3 : NOTIFICATIONS & ALERTES */}
-        <Text style={styles.sectionHeader}>Notifications & Alertes</Text>
-        <View style={styles.card}>
-          <Pressable
-            onPress={() => navigate('NOTIF_SETTINGS')}
-            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View style={[styles.iconWrap, { backgroundColor: colors.primary.subtle }]}>
-              <BellRing size={20} color={colors.primary.DEFAULT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>Préférences de notifications</Text>
-              <Text style={styles.itemSub}>
-                Échéances, coach Nouchi, seuils et mises à jour
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.text.muted} />
-          </Pressable>
-
-          <View style={styles.divider} />
-
-          <Pressable
-            onPress={() => navigate('NOTIFICATIONS')}
-            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View style={[styles.iconWrap, { backgroundColor: colors.brands.waveBg }]}>
-              <Bell size={20} color={colors.primary.DEFAULT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.itemTitle}>Centre d'alertes</Text>
-                {unread > 0 ? (
-                  <View style={styles.unreadPill}>
-                    <Text style={styles.unreadPillText}>{unread > 99 ? '99+' : unread}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={styles.itemSub}>
-                {unread > 0
-                  ? `${unread} notification${unread > 1 ? 's' : ''} non lue${unread > 1 ? 's' : ''}`
-                  : 'Historique des notifications et alertes'}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.text.muted} />
-          </Pressable>
-        </View>
-
-        {/* SECTION 4 : APPLICATION & MISES À JOUR */}
+        {/* SECTION 2 : APPLICATION & MISES À JOUR */}
         <Text style={styles.sectionHeader}>Application & Mises à jour</Text>
         <View style={styles.card}>
           <View style={styles.itemRow}>
@@ -483,6 +365,124 @@ export const SettingsScreen: React.FC = () => {
               </Text>
             </Pressable>
           )}
+        </View>
+
+        {/* SECTION 3 : NOTIFICATIONS & ALERTES */}
+        <Text style={styles.sectionHeader}>Notifications & Alertes</Text>
+        <View style={styles.card}>
+          <Pressable
+            onPress={() => navigate('NOTIF_SETTINGS')}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.primary.subtle }]}>
+              <BellRing size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Préférences de notifications</Text>
+              <Text style={styles.itemSub}>
+                Échéances, coach Nouchi, seuils et mises à jour
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            onPress={() => navigate('NOTIFICATIONS')}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.brands.waveBg }]}>
+              <Bell size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.itemTitle}>Centre d'alertes</Text>
+                {unread > 0 ? (
+                  <View style={styles.unreadPill}>
+                    <Text style={styles.unreadPillText}>{unread > 99 ? '99+' : unread}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.itemSub}>
+                {unread > 0
+                  ? `${unread} notification${unread > 1 ? 's' : ''} non lue${unread > 1 ? 's' : ''}`
+                  : 'Historique des notifications et alertes'}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
+        </View>
+
+        {/* SECTION 4 : SÉCURITÉ MATÉRIELLE & PIN */}
+        <Text style={styles.sectionHeader}>Sécurité d'Accès</Text>
+        <View style={styles.card}>
+          {/* Biométrie */}
+          <View style={styles.itemRow}>
+            <View style={styles.iconWrap}>
+              <Fingerprint size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>{biometryType}</Text>
+              <Text style={styles.itemSub}>
+                {biometricAvailable
+                  ? 'Déverrouillage rapide sans saisir le PIN'
+                  : 'Capteur biométrique non disponible'}
+              </Text>
+            </View>
+            {busyBio ? (
+              <ActivityIndicator size="small" color={colors.primary.DEFAULT} />
+            ) : (
+              <Switch
+                value={isBioOn}
+                onValueChange={handleToggleBio}
+                disabled={!biometricAvailable}
+                trackColor={{ false: colors.surface.border, true: colors.primary.light }}
+                thumbColor={isBioOn ? colors.primary.DEFAULT : colors.surface.card}
+              />
+            )}
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Code PIN */}
+          <Pressable
+            onPress={() => setPinModalOpen(true)}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={styles.iconWrap}>
+              <KeyRound size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Code PIN de sécurité</Text>
+              <Text style={styles.itemSub}>Haché en PBKDF2 avec clé matérielle</Text>
+            </View>
+            <Text style={styles.actionLink}>Changer</Text>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          {/* Verrouiller maintenant */}
+          <Pressable
+            onPress={() => lockSession()}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.accent.warningBg }]}>
+              <Lock size={18} color={colors.accent.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Verrouiller l'application</Text>
+              <Text style={styles.itemSub}>
+                Ferme immédiatement la session active
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
         </View>
 
         {/* SECTION 5 : DONNÉES & GESTION */}
