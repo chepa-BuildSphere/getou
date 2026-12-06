@@ -4,7 +4,7 @@
  * Gestion du profil, du code PIN, du capteur biométrique, accès à la corbeille et aux sauvegardes.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -28,15 +28,32 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
-  Sparkles,
+  Bell,
+  BellRing,
+  Download,
+  RefreshCw,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useNavStore } from '../../store/useNavStore';
+import { useAlertStore } from '../../store/useAlertStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { showToast } from '../../store/useToastStore';
 import { ChangePinModal } from '../../components/settings/ChangePinModal';
-import { LogoProposalsModal } from '../../components/settings/LogoProposalsModal';
 import { IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
+import { summarizeReleaseNotes } from '../../services/updates/updateCore';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
+
+function formatCheckDate(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -49,15 +66,68 @@ export const SettingsScreen: React.FC = () => {
     recordActivity,
   } = useAuthStore();
   const { goBack, navigate } = useNavStore();
+  const { unread, refresh: refreshAlerts } = useAlertStore();
+  const {
+    currentVersion,
+    status: updateStatus,
+    updateInfo,
+    lastCheckedAt,
+    error: updateError,
+    isApplying,
+    hydrate: hydrateUpdates,
+    checkForUpdates,
+    installUpdate,
+  } = useUpdateStore();
 
   const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [logosModalOpen, setLogosModalOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(currentUser?.display_name || '');
   const [busyBio, setBusyBio] = useState(false);
   const [busyName, setBusyName] = useState(false);
 
+  useEffect(() => {
+    hydrateUpdates().catch(() => {});
+    if (currentUser?.id) refreshAlerts(currentUser.id).catch(() => {});
+  }, [currentUser?.id]);
+
   const isBioOn = (currentUser?.biometric_enabled ?? 0) === 1;
+  const updateAvailable = Boolean(updateInfo?.available);
+
+  const handleCheckUpdates = async () => {
+    recordActivity();
+    const info = await checkForUpdates({ userId: currentUser?.id });
+    if (!info) {
+      showToast({
+        kind: 'error',
+        title: 'Vérification impossible',
+        message: useUpdateStore.getState().error ?? 'Vérifiez votre connexion Internet.',
+      });
+      return;
+    }
+    if (info.available) {
+      showToast({
+        kind: 'info',
+        title: `Mise à jour disponible : v${info.latestVersion}`,
+        message: 'Appuyez sur « Mettre à jour » pour installer la nouvelle version.',
+      });
+    } else {
+      showToast({
+        kind: 'success',
+        title: 'Application à jour',
+        message: `Vous utilisez déjà la dernière version (v${currentVersion}).`,
+      });
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    recordActivity();
+    const res = await installUpdate();
+    showToast({
+      kind: res.ok ? 'success' : 'error',
+      title: res.ok ? 'Mise à jour lancée' : 'Mise à jour impossible',
+      message: res.message,
+    });
+  };
 
   const handleToggleBio = async (val: boolean) => {
     recordActivity();
@@ -248,7 +318,174 @@ export const SettingsScreen: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* SECTION 3 : DONNÉES & GESTION */}
+        {/* SECTION 3 : NOTIFICATIONS & ALERTES */}
+        <Text style={styles.sectionHeader}>Notifications & Alertes</Text>
+        <View style={styles.card}>
+          <Pressable
+            onPress={() => navigate('NOTIF_SETTINGS')}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.primary.subtle }]}>
+              <BellRing size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Préférences de notifications</Text>
+              <Text style={styles.itemSub}>
+                Échéances, coach Nouchi, seuils et mises à jour
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            onPress={() => navigate('NOTIFICATIONS')}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.brands.waveBg }]}>
+              <Bell size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.itemTitle}>Centre d'alertes</Text>
+                {unread > 0 ? (
+                  <View style={styles.unreadPill}>
+                    <Text style={styles.unreadPillText}>{unread > 99 ? '99+' : unread}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.itemSub}>
+                {unread > 0
+                  ? `${unread} notification${unread > 1 ? 's' : ''} non lue${unread > 1 ? 's' : ''}`
+                  : 'Historique des notifications et alertes'}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
+        </View>
+
+        {/* SECTION 4 : APPLICATION & MISES À JOUR */}
+        <Text style={styles.sectionHeader}>Application & Mises à jour</Text>
+        <View style={styles.card}>
+          <View style={styles.itemRow}>
+            <View
+              style={[
+                styles.iconWrap,
+                { backgroundColor: updateAvailable ? colors.accent.warningBg : colors.primary.subtle },
+              ]}
+            >
+              {updateAvailable ? (
+                <Download size={20} color={colors.accent.warning} />
+              ) : (
+                <RefreshCw size={20} color={colors.primary.DEFAULT} />
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Text style={styles.itemTitle}>GERETOU v{currentVersion}</Text>
+                {updateAvailable && updateInfo ? (
+                  <View style={styles.updateBadge}>
+                    <Text style={styles.updateBadgeText}>v{updateInfo.latestVersion} dispo</Text>
+                  </View>
+                ) : updateStatus === 'up_to_date' ? (
+                  <View style={styles.upToDateBadge}>
+                    <Text style={styles.upToDateBadgeText}>À jour</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.itemSub}>
+                {updateStatus === 'checking'
+                  ? 'Recherche de mise à jour en cours…'
+                  : updateAvailable && updateInfo
+                  ? `Nouvelle version v${updateInfo.latestVersion} disponible`
+                  : updateStatus === 'error'
+                  ? updateError || 'Vérification impossible hors connexion'
+                  : lastCheckedAt
+                  ? `Dernière vérification : ${formatCheckDate(lastCheckedAt)}`
+                  : 'Vérifiez si une mise à jour est disponible'}
+              </Text>
+            </View>
+          </View>
+
+          {updateAvailable && updateInfo ? (
+            <View style={styles.updateNotesBox}>
+              <Text style={styles.updateNotesTitle}>Nouveautés v{updateInfo.latestVersion}</Text>
+              <Text style={styles.updateNotesBody}>
+                {summarizeReleaseNotes(updateInfo.releaseNotes, 240)}
+              </Text>
+            </View>
+          ) : null}
+
+          {updateAvailable && updateInfo ? (
+            <View style={styles.updateButtonsRow}>
+              <Pressable
+                onPress={handleInstallUpdate}
+                disabled={isApplying}
+                accessibilityRole="button"
+                accessibilityLabel={`Mettre à jour vers la version ${updateInfo.latestVersion}`}
+                style={({ pressed }) => [
+                  styles.updatePrimaryBtn,
+                  isApplying && { opacity: 0.6 },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                {isApplying ? (
+                  <ActivityIndicator size="small" color={colors.text.inverted} />
+                ) : (
+                  <Download size={18} color={colors.text.inverted} />
+                )}
+                <Text style={styles.updatePrimaryBtnText}>
+                  {isApplying ? 'Lancement…' : `Mettre à jour (v${updateInfo.latestVersion})`}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleCheckUpdates}
+                disabled={updateStatus === 'checking'}
+                accessibilityRole="button"
+                accessibilityLabel="Re-vérifier les mises à jour"
+                style={({ pressed }) => [
+                  styles.updateSecondaryBtn,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                {updateStatus === 'checking' ? (
+                  <ActivityIndicator size="small" color={colors.primary.DEFAULT} />
+                ) : (
+                  <RefreshCw size={18} color={colors.primary.DEFAULT} />
+                )}
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={handleCheckUpdates}
+              disabled={updateStatus === 'checking'}
+              accessibilityRole="button"
+              accessibilityLabel="Rechercher une mise à jour"
+              style={({ pressed }) => [
+                styles.checkUpdateBtn,
+                updateStatus === 'checking' && { opacity: 0.7 },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              {updateStatus === 'checking' ? (
+                <ActivityIndicator size="small" color={colors.primary.DEFAULT} />
+              ) : (
+                <RefreshCw size={17} color={colors.primary.DEFAULT} />
+              )}
+              <Text style={styles.checkUpdateBtnText}>
+                {updateStatus === 'checking'
+                  ? 'Vérification en cours…'
+                  : 'Rechercher une mise à jour'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        {/* SECTION 5 : DONNÉES & GESTION */}
         <Text style={styles.sectionHeader}>Données & Sauvegarde</Text>
         <View style={styles.card}>
           <Pressable
@@ -293,23 +530,6 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <ChevronRight size={18} color={colors.text.muted} />
           </Pressable>
-
-          <View style={styles.divider} />
-
-          <Pressable
-            onPress={() => setLogosModalOpen(true)}
-            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View style={[styles.iconWrap, { backgroundColor: colors.primary.subtle }]}>
-              <Sparkles size={20} color={colors.primary.DEFAULT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>Propositions de logo (3 concepts)</Text>
-              <Text style={styles.itemSub}>Comparer les 3 identités visuelles GERETOU</Text>
-            </View>
-            <ChevronRight size={18} color={colors.text.muted} />
-          </Pressable>
         </View>
 
         {/* SECTION 4 : SOUVERAINETÉ LOCALE */}
@@ -328,7 +548,6 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Modale de changement de code PIN */}
       <ChangePinModal visible={pinModalOpen} onClose={() => setPinModalOpen(false)} />
-      <LogoProposalsModal visible={logosModalOpen} onClose={() => setLogosModalOpen(false)} />
     </SafeAreaView>
   );
 };
@@ -520,5 +739,106 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     marginTop: 2,
     lineHeight: 17,
+  },
+  unreadPill: {
+    backgroundColor: colors.accent.danger,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: radii.full,
+  },
+  unreadPillText: {
+    fontSize: 11,
+    fontWeight: typography.weights.bold,
+    color: colors.text.inverted,
+  },
+  updateBadge: {
+    backgroundColor: colors.accent.warningBg,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.accent.warningBorder,
+  },
+  updateBadgeText: {
+    fontSize: 10,
+    fontWeight: typography.weights.bold,
+    color: colors.accent.warning,
+  },
+  upToDateBadge: {
+    backgroundColor: colors.primary.subtle,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+  },
+  upToDateBadgeText: {
+    fontSize: 10,
+    fontWeight: typography.weights.bold,
+    color: colors.primary.DEFAULT,
+  },
+  updateNotesBox: {
+    backgroundColor: colors.surface.canvas,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.surface.border,
+    padding: spacing.md,
+    gap: 4,
+  },
+  updateNotesTitle: {
+    fontSize: typography.sizes.caption,
+    fontWeight: typography.weights.bold,
+    color: colors.text.primary,
+  },
+  updateNotesBody: {
+    fontSize: typography.sizes.caption,
+    color: colors.text.secondary,
+    lineHeight: 17,
+  },
+  updateButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  updatePrimaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.primary.DEFAULT,
+    borderRadius: radii.md,
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+  },
+  updatePrimaryBtnText: {
+    fontSize: typography.sizes.bodySm,
+    fontWeight: typography.weights.bold,
+    color: colors.text.inverted,
+  },
+  updateSecondaryBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.surface.border,
+    backgroundColor: colors.surface.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkUpdateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.primary.subtle,
+    borderRadius: radii.md,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
+  },
+  checkUpdateBtnText: {
+    fontSize: typography.sizes.bodySm,
+    fontWeight: typography.weights.bold,
+    color: colors.primary.DEFAULT,
   },
 });

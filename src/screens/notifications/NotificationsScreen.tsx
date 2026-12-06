@@ -183,7 +183,14 @@ export const NotificationsScreen: React.FC = () => {
                 <Text style={styles.sectionHeader}>{title}</Text>
                 {items.map((a) => {
                   const v = ICONS[a.kind];
-                  const meta = a.meta ? (JSON.parse(a.meta) as { spent?: number; limit?: number; ratio?: number }) : null;
+                  let meta: { spent?: number; limit?: number; ratio?: number; kind?: string; version?: string } | null = null;
+                  if (a.meta) {
+                    try {
+                      meta = JSON.parse(a.meta) as { spent?: number; limit?: number; ratio?: number; kind?: string; version?: string };
+                    } catch {
+                      meta = null;
+                    }
+                  }
                   const isUnread = !a.read_at;
 
                   return (
@@ -243,6 +250,16 @@ export const NotificationsScreen: React.FC = () => {
                           </Pressable>
                           <Pressable onPress={() => uid && resolve(uid, a.id, 'Ignorée')} accessibilityRole="button" style={styles.ghostAction}>
                             <Text style={styles.ghostActionText}>Ignorer</Text>
+                          </Pressable>
+                        </View>
+                      ) : a.kind === 'INFO' && meta?.kind === 'APP_UPDATE' ? (
+                        <View style={styles.actionsRow}>
+                          <Pressable onPress={() => { open(a); navigate('SETTINGS'); }} accessibilityRole="button" style={styles.primaryAction}>
+                            <Text style={styles.primaryActionText}>Mettre à jour</Text>
+                            <ArrowRight size={14} color={colors.text.inverted} />
+                          </Pressable>
+                          <Pressable onPress={() => uid && resolve(uid, a.id, 'Vue')} accessibilityRole="button" style={styles.ghostAction}>
+                            <Text style={styles.ghostActionText}>Plus tard</Text>
                           </Pressable>
                         </View>
                       ) : a.kind === 'INFO' && a.title.toLowerCase().includes('projet') ? (

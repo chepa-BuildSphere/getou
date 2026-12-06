@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL, INITIAL_CATEGORIES } from '../src/services/db/schema.ts';
 import {
   insertAlertOnce, listAlerts, unreadCount, markRead, markAllRead, resolveAlert, purgeOldAlerts,
-  recordBudgetAlerts, syncDeadlineAlerts, recordBackupAlert,
+  recordBudgetAlerts, syncDeadlineAlerts, recordBackupAlert, recordAppUpdateAlert,
 } from '../src/services/alerts/alertRepo.ts';
 import { saveBudget } from '../src/services/budget/budgetRepo.ts';
 import { saveDeadline, payDeadline } from '../src/services/agenda/deadlineRepo.ts';
@@ -98,4 +98,33 @@ test('sauvegarde, résolution manuelle et purge à 90 jours', async () => {
   await insertAlertOnce(adapter(), { userId: 'u1', kind: 'INFO', level: 'INFO', title: 'vieille', body: '', createdAt: new Date(2026, 6, 1).toISOString() }, newId);
   assert.equal(await purgeOldAlerts(adapter(), 'u1', now), 1);
   assert.equal((await listAlerts(adapter(), 'u1')).length, 1);
+});
+
+test('mise à jour : alerte créée une seule fois par version avec lien de téléchargement', async () => {
+  const first = await recordAppUpdateAlert(
+    adapter(),
+    'u1',
+    '1.2.0',
+    'Nouvelles fonctionnalités et correctifs.',
+    'https://example.com/geretou.apk',
+    'https://github.com/krsidoine7-svg/getou/releases/tag/v1.2.0',
+    newId,
+    now
+  );
+  assert.ok(first);
+  assert.equal(first.title, 'Mise à jour disponible : v1.2.0');
+  const dup = await recordAppUpdateAlert(
+    adapter(),
+    'u1',
+    '1.2.0',
+    'Nouvelles fonctionnalités et correctifs.',
+    'https://example.com/geretou.apk',
+    'https://github.com/krsidoine7-svg/getou/releases/tag/v1.2.0',
+    newId,
+    now
+  );
+  assert.equal(dup, null);
+  const meta = JSON.parse(first.meta);
+  assert.equal(meta.kind, 'APP_UPDATE');
+  assert.equal(meta.version, '1.2.0');
 });

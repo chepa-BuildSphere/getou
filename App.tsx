@@ -27,8 +27,9 @@ import { NotificationsScreen } from './src/screens/notifications/NotificationsSc
 import { DebtsScreen } from './src/screens/debts/DebtsScreen';
 import { ProjectsScreen } from './src/screens/projects/ProjectsScreen';
 import { NotificationSettingsScreen } from './src/screens/notifications/NotificationSettingsScreen';
-import { initDeadlineNotifications, listenDeadlineTaps } from './src/services/agenda/deadlineNotifications';
+import { initDeadlineNotifications, listenAppUpdateTaps, listenDeadlineTaps } from './src/services/agenda/deadlineNotifications';
 import { listenSavingsReminderTaps } from './src/services/savings/savingsNotifications';
+import { useUpdateStore } from './src/store/useUpdateStore';
 import { ToastHost } from './src/components/common/ToastHost';
 import { SplashScreen } from './src/screens/onboarding/SplashScreen';
 import { OnboardingScreen } from './src/screens/onboarding/OnboardingScreen';
@@ -70,6 +71,7 @@ export default function App() {
   const {
     hasUser,
     isLocked,
+    currentUser,
     initAuth,
     checkTimeout,
     recordActivity,
@@ -86,6 +88,7 @@ export default function App() {
 
   const { current: currentView, navigate, replace, reset } = useNavStore();
   const appState = useRef<AppStateStatus>((AppState.currentState ?? 'active') as AppStateStatus);
+  const updateCheckedForUser = useRef<string | null>(null);
 
   // 1. Initialisation SQLite et Auth au démarrage
   useEffect(() => {
@@ -124,11 +127,25 @@ export default function App() {
     const unsubSavings = listenSavingsReminderTaps(() => {
       useNavStore.getState().navigate('PROJECTS');
     });
+    const unsubUpdates = listenAppUpdateTaps(() => {
+      useNavStore.getState().navigate('SETTINGS');
+    });
     return () => {
       unsubDeadlines();
       unsubSavings();
+      unsubUpdates();
     };
   }, []);
+
+  // 1 ter. Vérification discrète des mises à jour une fois la session déverrouillée
+  useEffect(() => {
+    if (IS_AUTH_POPUP || !boot.done || !hasUser || isLocked || !currentUser?.id) return;
+    if (updateCheckedForUser.current === currentUser.id) return;
+    updateCheckedForUser.current = currentUser.id;
+    useUpdateStore.getState().hydrate().then(() => {
+      useUpdateStore.getState().checkForUpdates({ userId: currentUser.id, silent: true }).catch(() => {});
+    });
+  }, [boot.done, hasUser, isLocked, currentUser?.id]);
 
   // 2. Gestion de l'inactivité (Timeout 3 minutes)
   useEffect(() => {

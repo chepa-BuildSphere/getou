@@ -20,6 +20,8 @@ import {
 } from 'lucide-react-native';
 import { ModuleScreen, useNavStore } from '../../store/useNavStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useAlertStore } from '../../store/useAlertStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { userLabel } from '../../services/auth/identity';
 import { IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
@@ -44,6 +46,8 @@ export const MODULES: { key: ModuleScreen; title: string; subtitle: string; Icon
 export const MoreScreen: React.FC = () => {
   const navigate = useNavStore((s) => s.navigate);
   const { currentUser, lockSession, recordActivity } = useAuthStore();
+  const unread = useAlertStore((s) => s.unread);
+  const updateAvailable = useUpdateStore((s) => Boolean(s.updateInfo?.available));
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -52,35 +56,43 @@ export const MoreScreen: React.FC = () => {
         <Text style={styles.subtitle}>{userLabel(currentUser?.display_name, currentUser?.email) || 'Coffre local · sans compte'}</Text>
 
         <View style={styles.list}>
-          {MODULES.map(({ key, title, subtitle, Icon, badge }, i) => (
-            <Pressable
-              key={key}
-              onPress={() => navigate(key)}
-              accessibilityRole="button"
-              accessibilityLabel={title}
-              style={({ pressed }) => [
-                styles.row,
-                i < MODULES.length - 1 && styles.rowDivider,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.iconBox}>
-                <Icon size={20} color={colors.primary.DEFAULT} />
-              </View>
-              <View style={styles.rowText}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.rowTitle}>{title}</Text>
-                  {badge ? (
-                    <View style={styles.badgePill}>
-                      <Text style={styles.badgePillText}>{badge}</Text>
-                    </View>
-                  ) : null}
+          {MODULES.map(({ key, title, subtitle, Icon, badge }, i) => {
+            const dynamicBadge =
+              key === 'SETTINGS' && updateAvailable
+                ? 'MàJ'
+                : key === 'NOTIFICATIONS' && unread > 0
+                ? String(unread > 99 ? '99+' : unread)
+                : badge;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => navigate(key)}
+                accessibilityRole="button"
+                accessibilityLabel={title}
+                style={({ pressed }) => [
+                  styles.row,
+                  i < MODULES.length - 1 && styles.rowDivider,
+                  pressed && styles.rowPressed,
+                ]}
+              >
+                <View style={styles.iconBox}>
+                  <Icon size={20} color={colors.primary.DEFAULT} />
                 </View>
-                <Text style={styles.rowSubtitle}>{subtitle}</Text>
-              </View>
-              <ChevronRight size={18} color={colors.text.muted} />
-            </Pressable>
-          ))}
+                <View style={styles.rowText}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.rowTitle}>{title}</Text>
+                    {dynamicBadge ? (
+                      <View style={styles.badgePill}>
+                        <Text style={styles.badgePillText}>{dynamicBadge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.rowSubtitle}>{subtitle}</Text>
+                </View>
+                <ChevronRight size={18} color={colors.text.muted} />
+              </Pressable>
+            );
+          })}
         </View>
 
         <Pressable

@@ -83,6 +83,18 @@ export function listenDeadlineTaps(onOpen: (deadlineId: string) => void): () => 
   return () => sub.remove();
 }
 
+/** Appelle `onOpen()` quand l'utilisateur touche une notification de mise à jour disponible. */
+export function listenAppUpdateTaps(onOpen: () => void): () => void {
+  if (!notificationsSupported) return () => {};
+  const handle = (r: Notifications.NotificationResponse | null) => {
+    const data = r?.notification.request.content.data as { kind?: string } | undefined;
+    if (data?.kind === 'app_update') onOpen();
+  };
+  Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
+  const sub = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => sub.remove();
+}
+
 /** Notification immédiate (alerte de budget, sauvegarde, test). Sans effet sur le web. */
 export async function notifyNow(title: string, body: string, data: Record<string, unknown> = {}): Promise<boolean> {
   if (!notificationsSupported) return false;

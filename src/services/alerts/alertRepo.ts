@@ -334,3 +334,35 @@ export async function syncCoachShoppingAlerts(
     newId
   );
 }
+
+// ── Mises à jour de l'application ──────────────────────
+
+/**
+ * Enregistre une alerte lorsqu'une nouvelle version de GERETOU est disponible.
+ * Dédoublonnée par utilisateur et par numéro de version.
+ */
+export async function recordAppUpdateAlert(
+  db: SqlDb,
+  userId: string,
+  version: string,
+  summary: string,
+  downloadUrl: string | null,
+  releaseUrl: string,
+  newId: () => string,
+  now: Date = new Date()
+): Promise<AlertRecord | null> {
+  return insertAlertOnce(
+    db,
+    {
+      userId,
+      kind: 'INFO',
+      level: 'INFO',
+      title: `Mise à jour disponible : v${version}`,
+      body: summary || `La version ${version} de GERETOU est prête à être installée.`,
+      dedupeKey: `app_update:${userId}:${version}`,
+      meta: { kind: 'APP_UPDATE', version, downloadUrl, releaseUrl },
+      createdAt: now.toISOString(),
+    },
+    newId
+  );
+}

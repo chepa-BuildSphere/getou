@@ -5,7 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView, ScrollView, View, Text, Pressable, Switch, StyleSheet, ActivityIndicator } from 'react-native';
-import { ArrowLeft, BellRing, Lock, ReceiptText, ChartPie, CloudUpload, EyeOff, Send, ShieldCheck, Smartphone, Sparkles, PiggyBank } from 'lucide-react-native';
+import { ArrowLeft, BellRing, Lock, ReceiptText, ChartPie, CloudUpload, EyeOff, Send, ShieldCheck, Smartphone, Sparkles, PiggyBank, Download } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAlertStore } from '../../store/useAlertStore';
 import { useAgendaStore } from '../../store/useAgendaStore';
@@ -62,6 +62,11 @@ const GROUPS: { title: string; Icon: typeof BellRing; items: { key: keyof AlertP
     title: 'Sauvegardes',
     Icon: CloudUpload,
     items: [{ key: 'backupSuccess', label: 'Sauvegarde Google Drive réussie', hint: 'Notification discrète après chaque synchronisation' }],
+  },
+  {
+    title: "Mises à jour de l'application",
+    Icon: Download,
+    items: [{ key: 'appUpdates', label: 'Nouvelles versions disponibles', hint: "Notification dès qu'une mise à jour de GERETOU est publiée" }],
   },
 ];
 

@@ -38,6 +38,8 @@ export interface AlertPrefs {
   coachStaleProjects: boolean;
   /** Coach Financier Nouchi : Rappels stocks et liste de courses. */
   coachShoppingList: boolean;
+  /** Notifications lorsqu'une mise à jour de GERETOU est disponible. */
+  appUpdates: boolean;
 }
 
 export const DEFAULT_ALERT_PREFS: AlertPrefs = {
@@ -50,6 +52,7 @@ export const DEFAULT_ALERT_PREFS: AlertPrefs = {
   coachIncome: true,
   coachStaleProjects: true,
   coachShoppingList: true,
+  appUpdates: true,
 };
 
 export const RETENTION_DAYS = 90;

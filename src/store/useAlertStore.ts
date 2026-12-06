@@ -13,6 +13,7 @@ import {
   markAllRead,
   markRead,
   purgeOldAlerts,
+  recordAppUpdateAlert,
   recordBackupAlert,
   recordBudgetAlerts,
   recordCoachIncomeAlert,
@@ -56,6 +57,14 @@ interface AlertState {
   afterIncome: (userId: string, amount: number) => Promise<void>;
   /** À appeler après chaque sauvegarde Drive réussie. */
   afterBackup: (userId: string, email: string, bytes: number) => Promise<void>;
+  /** À appeler lorsqu'une nouvelle version de l'application est détectée. */
+  afterAppUpdateAvailable: (
+    userId: string,
+    version: string,
+    summary: string,
+    downloadUrl: string | null,
+    releaseUrl: string
+  ) => Promise<void>;
 }
 
 export const useAlertStore = create<AlertState>((set, get) => ({
@@ -146,6 +155,33 @@ export const useAlertStore = create<AlertState>((set, get) => ({
       await get().refresh(userId);
     } catch (e) {
       console.error('[GERETOU] Alerte de sauvegarde impossible', e);
+    }
+  },
+
+  afterAppUpdateAvailable: async (userId, version, summary, downloadUrl, releaseUrl) => {
+    try {
+      const alert = await recordAppUpdateAlert(
+        await sqlDb(),
+        userId,
+        version,
+        summary,
+        downloadUrl,
+        releaseUrl,
+        newId
+      );
+      if (alert) {
+        const prefs = await getAlertPrefs();
+        if (prefs.appUpdates) {
+          await notifyNow(alert.title, alert.body, {
+            kind: 'app_update',
+            alertId: alert.id,
+            version,
+          }).catch(() => false);
+        }
+        await get().refresh(userId);
+      }
+    } catch (e) {
+      console.error('[GERETOU] Notification de mise à jour impossible', e);
     }
   },
 }));
