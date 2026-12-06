@@ -25,14 +25,16 @@ import {
   ShieldCheck,
   ChartPie,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ReceiptText,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useNavStore } from '../../store/useNavStore';
 import { getDatabase } from '../../services/db/database';
 import {
   AnalyticsPeriod,
-  AnalyticsSummary,
-  DiagnosticResult,
+  formatISODate,
 } from '../../services/analytics/analyticsCore';
 import {
   AnalyticsReport,
@@ -40,27 +42,37 @@ import {
 } from '../../services/analytics/analyticsRepo';
 import { BarChart } from '../../components/analytics/BarChart';
 import { DonutChart } from '../../components/analytics/DonutChart';
+import { DatePickerField } from '../../components/common/DatePickerField';
 import { CategoryIcon } from '../../components/common/AppIcons';
 import { colors, radii, spacing, typography, formatFCFA } from '../../theme/tokens';
 
 const PERIODS: { key: AnalyticsPeriod; label: string }[] = [
+  { key: 'DAY', label: 'Jour' },
   { key: '7D', label: '7 Jours' },
-  { key: 'MONTH', label: 'Ce Mois' },
-  { key: '3M', label: '3 Mois' },
+  { key: 'MONTH', label: 'Mois' },
   { key: 'YEAR', label: 'Année' },
+  { key: 'CUSTOM', label: 'Intervalle' },
 ];
 
 export const AnalyticsScreen: React.FC = () => {
   const { currentUser, recordActivity } = useAuthStore();
-  const { goBack } = useNavStore();
+  const { goBack, navigate } = useNavStore();
 
   const [period, setPeriod] = useState<AnalyticsPeriod>('MONTH');
+  const [dayValue, setDayValue] = useState(() => formatISODate(new Date()));
+  const [monthRef, setMonthRef] = useState(() => new Date());
+  const [rangeStart, setRangeStart] = useState(() => {
+    const n = new Date();
+    return formatISODate(new Date(n.getFullYear(), n.getMonth(), 1));
+  });
+  const [rangeEnd, setRangeEnd] = useState(() => formatISODate(new Date()));
+  const [breakdownMode, setBreakdownMode] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [report, setReport] = useState<AnalyticsReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const uid = currentUser?.id ?? '';
 
-  const loadData = async (selectedPeriod: AnalyticsPeriod) => {
+  const loadData = async () => {
     if (!uid) return;
     setIsLoading(true);
     try {
@@ -72,7 +84,13 @@ export const AnalyticsScreen: React.FC = () => {
           await rawDb.runAsync(sql, p as never[]);
         },
       };
-      const rep = await fetchAnalyticsReport(adapter, uid, selectedPeriod);
+      const customRange =
+        period === 'DAY'
+          ? { startDate: dayValue, endDate: dayValue }
+          : period === 'CUSTOM'
+            ? { startDate: rangeStart, endDate: rangeEnd }
+            : undefined;
+      const rep = await fetchAnalyticsReport(adapter, uid, period, monthRef, customRange);
       setReport(rep);
     } catch (e) {
       console.error('[GERETOU] Erreur chargement analyses:', e);
@@ -82,8 +100,12 @@ export const AnalyticsScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData(period);
-  }, [uid, period]);
+    loadData();
+  }, [uid, period, dayValue, monthRef, rangeStart, rangeEnd]);
+
+  const stepMonth = (delta: number) => {
+    setMonthRef((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
 
   const summary = report?.summary;
   const diagnostic = report?.diagnostic;
@@ -135,6 +157,31 @@ export const AnalyticsScreen: React.FC = () => {
         })}
       </View>
 
+      {period === 'DAY' ? (
+        <View style={styles.subFilterBox}>
+          <DatePickerField label="Date sélectionnée" value={dayValue} onChange={setDayValue} compact />
+        </View>
+      ) : period === 'MONTH' ? (
+        <View style={styles.subFilterBox}>
+          <View style={styles.monthRow}>
+            <Pressable onPress={() => stepMonth(-1)} style={styles.monthBtn}>
+              <ChevronLeft size={18} color={colors.text.primary} />
+            </Pressable>
+            <Text style={styles.monthLabel}>
+              {monthRef.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^\w/, (c) => c.toUpperCase())}
+            </Text>
+            <Pressable onPress={() => stepMonth(1)} style={styles.monthBtn}>
+              <ChevronRight size={18} color={colors.text.primary} />
+            </Pressable>
+          </View>
+        </View>
+      ) : period === 'CUSTOM' ? (
+        <View style={styles.subFilterBox}>
+          <DatePickerField label="Date de début" value={rangeStart} onChange={setRangeStart} compact />
+          <DatePickerField label="Date de fin" value={rangeEnd} onChange={setRangeEnd} compact />
+        </View>
+      ) : null}
+
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -142,7 +189,7 @@ export const AnalyticsScreen: React.FC = () => {
             refreshing={isLoading}
             onRefresh={() => {
               recordActivity();
-              loadData(period);
+              loadData();
             }}
           />
         }
@@ -252,71 +299,107 @@ export const AnalyticsScreen: React.FC = () => {
             />
 
             {/* SECTION 2 : RÉPARTITION PAR CATÉGORIE */}
-            <View style={styles.sectionHeader}>
+            <View style={[styles.sectionHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
               <View>
                 <Text style={styles.sectionTitle}>Répartition par Catégorie</Text>
                 <Text style={styles.sectionSubtitle}>
-                  Total dépensé : {formatFCFA(summary.expenseTotal)}
+                  {breakdownMode === 'EXPENSE'
+                    ? `Total dépensé : ${formatFCFA(summary.expenseTotal)}`
+                    : `Total encaissé : ${formatFCFA(summary.incomeTotal)}`}
                 </Text>
+              </View>
+              <View style={styles.modeToggle}>
+                <Pressable
+                  onPress={() => setBreakdownMode('EXPENSE')}
+                  style={[styles.modeBtn, breakdownMode === 'EXPENSE' && styles.modeBtnOn]}
+                >
+                  <Text style={[styles.modeText, breakdownMode === 'EXPENSE' && styles.modeTextOn]}>Dépenses</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setBreakdownMode('INCOME')}
+                  style={[styles.modeBtn, breakdownMode === 'INCOME' && styles.modeBtnOn]}
+                >
+                  <Text style={[styles.modeText, breakdownMode === 'INCOME' && styles.modeTextOn]}>Entrées</Text>
+                </Pressable>
               </View>
             </View>
 
-            <View style={styles.donutCard}>
-              <DonutChart
-                categories={summary.categories}
-                totalAmount={summary.expenseTotal}
-                size={180}
-              />
+            {(() => {
+              const activeCats = breakdownMode === 'EXPENSE' ? summary.categories : summary.incomeCategories;
+              const activeTotal = breakdownMode === 'EXPENSE' ? summary.expenseTotal : summary.incomeTotal;
+              const topCat = activeCats[0] ?? null;
+              return (
+                <>
+                  <View style={styles.donutCard}>
+                    <DonutChart
+                      categories={activeCats}
+                      totalAmount={activeTotal}
+                      size={180}
+                    />
 
-              {summary.topExpenseCategory ? (
-                <View style={styles.topCatBox}>
-                  <View style={styles.inline}>
-                    <ChartPie size={16} color={colors.primary.DEFAULT} />
-                    <Text style={styles.topCatBadge}>Poste n°1</Text>
+                    {topCat ? (
+                      <View style={styles.topCatBox}>
+                        <View style={styles.inline}>
+                          <ChartPie size={16} color={colors.primary.DEFAULT} />
+                          <Text style={styles.topCatBadge}>Poste n°1</Text>
+                        </View>
+                        <Text style={styles.topCatName}>{topCat.categoryName}</Text>
+                        <Text style={styles.topCatValue}>
+                          {formatFCFA(topCat.amount)} ·{' '}
+                          <Text style={{ color: colors.primary.DEFAULT }}>{topCat.percentage}%</Text>
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
-                  <Text style={styles.topCatName}>
-                    {summary.topExpenseCategory.categoryName}
-                  </Text>
-                  <Text style={styles.topCatValue}>
-                    {formatFCFA(summary.topExpenseCategory.amount)} ·{' '}
-                    <Text style={{ color: colors.primary.DEFAULT }}>
-                      {summary.topExpenseCategory.percentage}%
-                    </Text>
-                  </Text>
-                </View>
-              ) : null}
-            </View>
 
-            {/* Liste détaillée des catégories */}
-            <View style={styles.categoriesList}>
-              {summary.categories.map((c) => (
-                <View key={c.categoryId} style={styles.categoryItem}>
-                  <View style={styles.catLeft}>
-                    <View style={[styles.catIconWrap, { backgroundColor: c.color + '20' }]}>
-                      <CategoryIcon name={c.icon} color={c.color} size={18} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.catNameRow}>
-                        <Text style={styles.catName}>{c.categoryName}</Text>
-                        <Text style={styles.catAmount}>{formatFCFA(c.amount)}</Text>
-                      </View>
-                      <View style={styles.catProgressTrack}>
-                        <View
-                          style={[
-                            styles.catProgressBar,
-                            {
-                              width: `${Math.max(4, c.percentage)}%`,
-                              backgroundColor: c.color || colors.primary.DEFAULT,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={styles.catPct}>{c.percentage}% des sorties</Text>
-                    </View>
+                  <View style={styles.categoriesList}>
+                    {activeCats.length === 0 ? (
+                      <Text style={{ fontSize: typography.sizes.bodySm, color: colors.text.secondary, textAlign: 'center' }}>
+                        Aucune opération sur cette période.
+                      </Text>
+                    ) : (
+                      activeCats.map((c) => (
+                        <View key={c.categoryId} style={styles.categoryItem}>
+                          <View style={styles.catLeft}>
+                            <View style={[styles.catIconWrap, { backgroundColor: c.color + '20' }]}>
+                              <CategoryIcon name={c.icon} color={c.color} size={18} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <View style={styles.catNameRow}>
+                                <Text style={styles.catName}>{c.categoryName}</Text>
+                                <Text style={styles.catAmount}>{formatFCFA(c.amount)}</Text>
+                              </View>
+                              <View style={styles.catProgressTrack}>
+                                <View
+                                  style={[
+                                    styles.catProgressBar,
+                                    {
+                                      width: `${Math.max(4, c.percentage)}%`,
+                                      backgroundColor: c.color || colors.primary.DEFAULT,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                              <Text style={styles.catPct}>
+                                {c.percentage}% des {breakdownMode === 'EXPENSE' ? 'sorties' : 'entrées'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      ))
+                    )}
                   </View>
-                </View>
-              ))}
-            </View>
+                </>
+              );
+            })()}
+
+            <Pressable onPress={() => navigate('OPERATIONS')} style={styles.viewOpsBtn}>
+              <ReceiptText size={16} color={colors.primary.DEFAULT} />
+              <Text style={styles.viewOpsText}>
+                Voir toutes les opérations ({summary.txCount})
+              </Text>
+              <ChevronRight size={16} color={colors.primary.DEFAULT} />
+            </Pressable>
 
             {/* SECTION 3 : DIAGNOSTIC INTELLIGENT GERETOU */}
             {diagnostic ? (
@@ -431,6 +514,39 @@ const styles = StyleSheet.create({
     color: colors.text.inverted,
     fontWeight: typography.weights.bold,
   },
+  subFilterBox: {
+    backgroundColor: colors.surface.card,
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.sm,
+    gap: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surface.border,
+  },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.md,
+    backgroundColor: colors.brands.waveBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthLabel: { fontSize: typography.sizes.body, fontWeight: typography.weights.bold, color: colors.text.primary },
+  modeToggle: { flexDirection: 'row', backgroundColor: colors.surface.muted, borderRadius: radii.md, padding: 2 },
+  modeBtn: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radii.sm },
+  modeBtnOn: { backgroundColor: colors.primary.DEFAULT },
+  modeText: { fontSize: typography.sizes.caption, color: colors.text.secondary, fontWeight: typography.weights.semibold },
+  modeTextOn: { color: colors.text.inverted },
+  viewOpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.primary.subtle,
+    borderRadius: radii.lg,
+    paddingVertical: spacing.md,
+  },
+  viewOpsText: { fontSize: typography.sizes.bodySm, fontWeight: typography.weights.bold, color: colors.primary.DEFAULT },
   content: {
     padding: spacing.base,
     paddingBottom: spacing.xxl,

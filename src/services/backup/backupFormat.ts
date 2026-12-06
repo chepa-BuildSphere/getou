@@ -25,6 +25,7 @@ export const BACKUP_TABLES = [
   'grocery_items',
   'debts_credits',
   'projects',
+  'savings_reminders',
   'attachments',
   'audit_log',
   'alerts',
@@ -38,6 +39,7 @@ const EXCLUDED_COLUMNS: Partial<Record<BackupTable, string[]>> = {
   users: ['pin_hash'],
   // Identifiant de notification propre au téléphone : reprogrammé après restauration.
   deadlines: ['notification_id'],
+  savings_reminders: ['notification_id'],
 };
 
 export interface BackupFile {
@@ -46,6 +48,8 @@ export interface BackupFile {
   created_at: string;
   /** E-mail du propriétaire (contrôle de cohérence à la restauration). */
   owner_email: string | null;
+  /** Préférences locales d'alertes (optionnel). */
+  alert_prefs?: Record<string, unknown>;
   tables: Record<BackupTable, Row[]>;
 }
 

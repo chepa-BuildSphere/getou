@@ -1,10 +1,15 @@
 /**
  * Analyses & Statistiques financières — règles pures et calculs (testables sous Node).
- * Périodes : 7 jours, Ce mois, 3 mois, Année.
+ * Périodes : Jour, 7 jours, Ce mois, 3 mois, Année, Date / Intervalle personnalisé.
  * Calcul du bilan net, taux d'épargne, barres chronologiques, répartition par catégorie et diagnostic textuel.
  */
 
-export type AnalyticsPeriod = '7D' | 'MONTH' | '3M' | 'YEAR';
+export type AnalyticsPeriod = 'DAY' | '7D' | 'MONTH' | '3M' | 'YEAR' | 'CUSTOM';
+
+export interface CustomDateRange {
+  startDate: string; // 'YYYY-MM-DD'
+  endDate: string;   // 'YYYY-MM-DD'
+}
 
 export interface DateRange {
   startDate: string; // ISO format 'YYYY-MM-DD'
@@ -37,6 +42,8 @@ export interface AnalyticsSummary {
   dailyAverage: number;
   topExpenseCategory: CategoryBreakdown | null;
   categories: CategoryBreakdown[];
+  incomeCategories: CategoryBreakdown[];
+  txCount: number;
   timeline: DailyPoint[];
 }
 
@@ -60,11 +67,48 @@ const MONTH_NAMES_FR = [
   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'
 ];
 
+function formatFrShort(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 /** Calcule l'intervalle de dates pour chaque période demandée */
-export function getPeriodRange(period: AnalyticsPeriod, refDate: Date = new Date()): DateRange {
+export function getPeriodRange(
+  period: AnalyticsPeriod,
+  refDate: Date = new Date(),
+  custom?: CustomDateRange
+): DateRange {
   const y = refDate.getFullYear();
   const m = refDate.getMonth();
   const todayStr = formatISODate(refDate);
+
+  if (period === 'DAY') {
+    const dayStr = custom?.startDate || todayStr;
+    return {
+      startDate: dayStr,
+      endDate: dayStr,
+      label: formatFrShort(dayStr),
+    };
+  }
+
+  if (period === 'CUSTOM') {
+    const rawStart = custom?.startDate || todayStr;
+    const rawEnd = custom?.endDate || rawStart;
+    const [startDate, endDate] = rawStart <= rawEnd ? [rawStart, rawEnd] : [rawEnd, rawStart];
+    return {
+      startDate,
+      endDate,
+      label:
+        startDate === endDate
+          ? formatFrShort(startDate)
+          : `${formatFrShort(startDate)} → ${formatFrShort(endDate)}`,
+    };
+  }
 
   if (period === '7D') {
     const start = new Date(refDate);
@@ -120,13 +164,19 @@ export interface RawTxRow {
 export function computeAnalytics(
   rows: RawTxRow[],
   period: AnalyticsPeriod,
-  refDate: Date = new Date()
+  refDate: Date = new Date(),
+  custom?: CustomDateRange
 ): AnalyticsSummary {
-  const range = getPeriodRange(period, refDate);
+  const range = getPeriodRange(period, refDate, custom);
   let incomeTotal = 0;
   let expenseTotal = 0;
+  let txCount = 0;
 
   const categoryMap = new Map<
+    string,
+    { name: string; icon: string; color: string; amount: number }
+  >();
+  const incomeCatMap = new Map<
     string,
     { name: string; icon: string; color: string; amount: number }
   >();
@@ -135,8 +185,18 @@ export function computeAnalytics(
   const dailyMap = new Map<string, number>();
 
   for (const row of rows) {
+    txCount++;
     if (row.type === 'INCOME') {
       incomeTotal += row.amount;
+      const catId = row.category_id || 'other_inc';
+      const cur = incomeCatMap.get(catId) || {
+        name: row.category_name || 'Autres entrées',
+        icon: row.category_icon || 'briefcase',
+        color: row.category_color || '#0B4F3A',
+        amount: 0,
+      };
+      cur.amount += row.amount;
+      incomeCatMap.set(catId, cur);
     } else if (row.type === 'EXPENSE') {
       expenseTotal += row.amount;
 
@@ -174,12 +234,42 @@ export function computeAnalytics(
     }))
     .sort((a, b) => b.amount - a.amount);
 
+  const incomeCategories: CategoryBreakdown[] = Array.from(incomeCatMap.entries())
+    .map(([id, c]) => ({
+      categoryId: id,
+      categoryName: c.name,
+      icon: c.icon,
+      color: c.color,
+      amount: c.amount,
+      percentage: incomeTotal > 0 ? Math.round((c.amount / incomeTotal) * 100) : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
   // Construction de la chronologie (timeline)
   const timeline: DailyPoint[] = [];
   const startObj = new Date(range.startDate + 'T00:00:00');
   const endObj = new Date(range.endDate + 'T00:00:00');
+  const totalDays = Math.max(1, Math.round((endObj.getTime() - startObj.getTime()) / 86_400_000) + 1);
 
-  if (period === '7D' || period === 'MONTH') {
+  if (range.startDate === range.endDate) {
+    // Vue sur un jour : une barre par tranche horaire ou jour
+    const slots = [
+      { key: '00-06', label: 'Nuit', min: 0, max: 6, amount: 0 },
+      { key: '06-12', label: 'Matin', min: 6, max: 12, amount: 0 },
+      { key: '12-18', label: 'Après-m.', min: 12, max: 18, amount: 0 },
+      { key: '18-24', label: 'Soir', min: 18, max: 24, amount: 0 },
+    ];
+    for (const row of rows) {
+      if (row.type !== 'EXPENSE') continue;
+      const d = new Date(row.date);
+      const h = Number.isNaN(d.getTime()) ? 12 : d.getHours();
+      const slot = slots.find((s) => h >= s.min && h < s.max) ?? slots[1];
+      slot.amount += row.amount;
+    }
+    for (const s of slots) {
+      timeline.push({ date: `${range.startDate}_${s.key}`, label: s.label, amount: s.amount });
+    }
+  } else if (period === '7D' || period === 'MONTH' || (period === 'CUSTOM' && totalDays <= 31)) {
     // Par jour
     const cur = new Date(startObj);
     while (cur <= endObj) {
@@ -196,7 +286,7 @@ export function computeAnalytics(
       cur.setDate(cur.getDate() + 1);
     }
   } else {
-    // 3M ou YEAR : groupement par mois
+    // 3M, YEAR ou CUSTOM > 31 jours : groupement par mois
     const monthGroups = new Map<string, { label: string; amount: number }>();
     const cur = new Date(startObj);
     while (cur <= endObj) {
@@ -222,9 +312,8 @@ export function computeAnalytics(
     }
   }
 
-  // Moyenne journalière sur les jours révolus de la période
-  const daysCount = Math.max(1, timeline.length);
-  const dailyAverage = Math.round(expenseTotal / daysCount);
+  // Moyenne journalière sur les jours de la période
+  const dailyAverage = Math.round(expenseTotal / totalDays);
 
   return {
     period,
@@ -236,6 +325,8 @@ export function computeAnalytics(
     dailyAverage,
     topExpenseCategory: categories[0] || null,
     categories,
+    incomeCategories,
+    txCount,
     timeline,
   };
 }

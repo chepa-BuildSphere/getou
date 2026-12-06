@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, Plus } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Account } from '../../types/database';
 import { ACCOUNT_BRAND } from '../../theme/brand';
@@ -17,6 +17,8 @@ interface AccountSelectorProps {
   selectedAccountId: string;
   onSelectAccount: (accountId: string) => void;
   label?: string;
+  onAddAccount?: () => void;
+  addLabel?: string;
 }
 
 export const AccountSelector: React.FC<AccountSelectorProps> = ({
@@ -24,6 +26,8 @@ export const AccountSelector: React.FC<AccountSelectorProps> = ({
   selectedAccountId,
   onSelectAccount,
   label = 'Compte source',
+  onAddAccount,
+  addLabel = 'Nouvel endroit',
 }) => {
   const select = (id: string) => {
     Haptics.selectionAsync().catch(() => {});
@@ -34,9 +38,22 @@ export const AccountSelector: React.FC<AccountSelectorProps> = ({
     <View>
       <View style={styles.labelRow}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.count}>
-          {accounts.length} compte{accounts.length > 1 ? 's' : ''} dispo
-        </Text>
+        <View style={styles.rightRow}>
+          <Text style={styles.count}>
+            {accounts.length} dispo
+          </Text>
+          {onAddAccount ? (
+            <Pressable
+              onPress={onAddAccount}
+              hitSlop={6}
+              accessibilityRole="button"
+              style={styles.addPill}
+            >
+              <Plus size={12} color={colors.primary.DEFAULT} />
+              <Text style={styles.addText}>{addLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {accounts.map((acc) => {
@@ -75,8 +92,19 @@ export const AccountSelector: React.FC<AccountSelectorProps> = ({
 
 const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
+  rightRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   label: { fontSize: typography.sizes.bodySm, fontWeight: typography.weights.semibold, letterSpacing: 1, color: colors.text.secondary, textTransform: 'uppercase' },
   count: { fontSize: typography.sizes.caption, color: colors.primary.DEFAULT, fontWeight: typography.weights.medium },
+  addPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.primary.subtle,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  addText: { fontSize: typography.sizes.caption, fontWeight: typography.weights.bold, color: colors.primary.DEFAULT },
   row: { gap: spacing.sm, paddingRight: spacing.base },
   card: {
     width: 168,

@@ -13,13 +13,14 @@ import {
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
-import { X, TriangleAlert } from 'lucide-react-native';
+import { X, TriangleAlert, CircleCheck } from 'lucide-react-native';
 import { Account } from '../../types/database';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { useWalletStore } from '../../store/useWalletStore';
 import { showToast } from '../../store/useToastStore';
+import type { AccountConditions } from '../../services/account/accountCore';
 import { colors, radii, spacing, typography, formatFCFA } from '../../theme/tokens';
 
 interface DeleteAccountModalProps {
@@ -37,24 +38,34 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { transferFundsBeforeDeletion, softDeleteAccount, isLoading } = useWalletStore();
+  const { transferFundsBeforeDeletion, softDeleteAccount, hardDeleteAccount, inspectConditions, isLoading } =
+    useWalletStore();
   const [selectedDestId, setSelectedDestId] = useState<string>(otherAccounts[0]?.id || '');
+  const [conditions, setConditions] = useState<AccountConditions | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Réinitialise le compte destinataire et l'erreur à chaque ouverture
+  // Réinitialise le compte destinataire, les conditions et l'erreur à chaque ouverture
   useEffect(() => {
-    if (visible) {
+    if (visible && account) {
       setSelectedDestId(otherAccounts[0]?.id || '');
       setError(null);
+      inspectConditions(account.user_id, account.id)
+        .then(setConditions)
+        .catch(() => setConditions(null));
     }
   }, [visible, account?.id]);
 
   if (!account) return null;
 
   const hasPositiveBalance = account.balance > 0;
+  const isLastAccount = (conditions?.activeAccountCount ?? 2) <= 1;
+  const hasActiveProject = (conditions?.activeProjectCount ?? 0) > 0;
+  const canHardDelete = conditions?.canHardDelete ?? false;
 
   const handleTransferAndClose = async () => {
     setError(null);
+    if (isLastAccount) return setError('Impossible de supprimer votre dernier compte actif.');
+    if (hasActiveProject) return setError('Ce compte sert de coffre à un projet actif. Abandonnez ou terminez ce projet d’abord.');
     if (!selectedDestId) return setError('Choisissez le compte qui recevra les fonds.');
 
     const transferSuccess = await transferFundsBeforeDeletion(account.id, selectedDestId);
@@ -73,9 +84,20 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
 
   const handleDirectSoftDelete = async () => {
     setError(null);
+    if (isLastAccount) return setError('Impossible de supprimer votre dernier compte actif.');
+    if (hasActiveProject) return setError('Ce compte sert de coffre à un projet actif.');
     const success = await softDeleteAccount(account.id, account.user_id);
     if (!success) return setError(useWalletStore.getState().error || "Échec de l'archivage du compte.");
     showToast({ kind: 'success', title: 'Compte archivé', message: `« ${account.name} » est archivé. Son historique est conservé.` });
+    onSuccess();
+    onClose();
+  };
+
+  const handleHardDelete = async () => {
+    setError(null);
+    const err = await hardDeleteAccount(account.id, account.user_id);
+    if (err) return setError(err);
+    showToast({ kind: 'info', title: 'Compte supprimé', message: `« ${account.name} » a été supprimé définitivement.` });
     onSuccess();
     onClose();
   };
@@ -103,7 +125,38 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             {account.name} ({account.type})
           </Text>
 
-          {hasPositiveBalance ? (
+          {conditions ? (
+            <View style={styles.condBox}>
+              <View style={styles.condRow}>
+                <CircleCheck size={14} color={conditions.activeAccountCount > 1 ? colors.primary.DEFAULT : colors.accent.danger} />
+                <Text style={styles.condText}>
+                  {conditions.activeAccountCount > 1
+                    ? `${conditions.activeAccountCount} comptes actifs (conservation OK)`
+                    : 'Bloqué : dernier compte actif'}
+                </Text>
+              </View>
+              <View style={styles.condRow}>
+                <CircleCheck size={14} color={conditions.activeProjectCount === 0 ? colors.primary.DEFAULT : colors.accent.danger} />
+                <Text style={styles.condText}>
+                  {conditions.activeProjectCount === 0
+                    ? 'Aucun projet actif rattaché'
+                    : `Bloqué : lié à ${conditions.activeProjectCount} projet(s) actif(s)`}
+                </Text>
+              </View>
+              <View style={styles.condRow}>
+                <CircleCheck size={14} color={conditions.transactionCount === 0 ? colors.primary.DEFAULT : colors.text.secondary} />
+                <Text style={styles.condText}>
+                  {conditions.transactionCount === 0
+                    ? '0 opération : suppression définitive possible'
+                    : `${conditions.transactionCount} opération(s) : archivage obligatoire`}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {isLastAccount || hasActiveProject ? (
+            <Button title="Fermer" onPress={onClose} variant="outline" style={{ marginTop: spacing.sm }} />
+          ) : hasPositiveBalance ? (
             /* CAS 1 : BLOCAGE OBLIGATOIRE CAR SOLDE > 0 */
             <View>
               <Card style={styles.blockingCard}>
@@ -184,15 +237,25 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                   title="Annuler"
                   onPress={onClose}
                   variant="outline"
-                  style={{ flex: 1, marginRight: spacing.sm }}
+                  style={{ flex: 1, marginRight: spacing.xs }}
                 />
-                <Button
-                  title="Archiver (Soft Delete)"
-                  onPress={handleDirectSoftDelete}
-                  variant="danger"
-                  loading={isLoading}
-                  style={{ flex: 1.5, marginLeft: spacing.sm }}
-                />
+                {canHardDelete ? (
+                  <Button
+                    title="Supprimer"
+                    onPress={handleHardDelete}
+                    variant="danger"
+                    loading={isLoading}
+                    style={{ flex: 1.3, marginLeft: spacing.xs }}
+                  />
+                ) : (
+                  <Button
+                    title="Archiver"
+                    onPress={handleDirectSoftDelete}
+                    variant="danger"
+                    loading={isLoading}
+                    style={{ flex: 1.3, marginLeft: spacing.xs }}
+                  />
+                )}
               </View>
             </View>
           )}
@@ -248,8 +311,17 @@ const styles = StyleSheet.create({
   accountName: {
     fontSize: typography.sizes.bodySm,
     color: colors.text.secondary,
+    marginBottom: spacing.sm,
+  },
+  condBox: {
+    backgroundColor: colors.surface.muted,
+    borderRadius: radii.md,
+    padding: spacing.sm,
+    gap: 4,
     marginBottom: spacing.base,
   },
+  condRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  condText: { fontSize: typography.sizes.caption, color: colors.text.primary },
   blockingCard: {
     backgroundColor: colors.accent.dangerBg,
     borderColor: colors.accent.dangerBorder,

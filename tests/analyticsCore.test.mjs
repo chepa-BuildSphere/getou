@@ -27,6 +27,16 @@ test('getPeriodRange : calculs des bornes temporelles', () => {
   const rangeYear = getPeriodRange('YEAR', ref);
   assert.equal(rangeYear.startDate, '2026-01-01');
   assert.equal(rangeYear.endDate, '2026-12-31');
+
+  // DAY
+  const rangeDay = getPeriodRange('DAY', ref, { startDate: '2026-05-10', endDate: '2026-05-10' });
+  assert.equal(rangeDay.startDate, '2026-05-10');
+  assert.equal(rangeDay.endDate, '2026-05-10');
+
+  // CUSTOM interval (inverse auto-corrigée)
+  const rangeCustom = getPeriodRange('CUSTOM', ref, { startDate: '2026-05-20', endDate: '2026-05-01' });
+  assert.equal(rangeCustom.startDate, '2026-05-01');
+  assert.equal(rangeCustom.endDate, '2026-05-20');
 });
 
 test('computeAnalytics : calculs totaux, taux d’épargne, répartition et timeline', () => {

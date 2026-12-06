@@ -10,9 +10,12 @@ import { LoginScreen } from './LoginScreen';
 import { PinSetupScreen } from './PinSetupScreen';
 import { BackupFile } from '../../services/backup/backupFormat';
 import { restoreBackup } from '../../services/backup/syncService';
+import { restoreAlertPrefsFromBackup } from '../../services/backup/localTransfer';
 import { AuthService } from '../../services/auth/authService';
 import { markOnboardingDone } from '../../services/storage/prefs';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useAgendaStore } from '../../store/useAgendaStore';
+import { useSavingsReminderStore } from '../../store/useSavingsReminderStore';
 
 interface LoginFlowProps {
   onBack: () => void;
@@ -42,7 +45,13 @@ export const LoginFlow: React.FC<LoginFlowProps> = ({ onBack, onCreateAccount })
         try {
           const pinHash = await AuthService.hashNewPin(pin);
           await restoreBackup(backup, pinHash);
+          await restoreAlertPrefsFromBackup(backup);
           await markOnboardingDone();
+          const restoredUid = backup.tables.users[0]?.id as string | undefined;
+          if (restoredUid) {
+            await useAgendaStore.getState().rescheduleAll(restoredUid).catch(() => {});
+            await useSavingsReminderStore.getState().rescheduleAll(restoredUid).catch(() => {});
+          }
           // App bascule sur le tableau de bord dès que la session est ouverte.
           await completeRestore(enableBiometrics);
         } catch (e) {

@@ -22,32 +22,110 @@ import {
   ShoppingBag,
   Coins,
   SprayCan,
+  Wrench,
+  Fuel,
+  Utensils,
+  Smartphone,
+  GraduationCap,
+  PiggyBank,
+  Hammer,
+  Plane,
+  Heart,
+  Shield,
+  Shirt,
+  Bus,
+  Wifi,
+  BookOpen,
+  Scissors,
+  Camera,
+  Music,
   LucideIcon,
 } from 'lucide-react-native';
 import { IncomeProvenance } from '../../types/database';
 
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  'shopping-cart': ShoppingCart, // Alimentation & marché
-  navigation: Car, // Transport & carburant
-  zap: Zap, // Factures (électricité, eau)
-  home: House, // Logement & loyer
-  activity: Pill, // Santé & pharmacie
-  coffee: Coffee, // Loisirs & sorties
-  'alert-triangle': TriangleAlert, // Imprévus & urgences
-  briefcase: Briefcase, // Salaire
-  'trending-up': TrendingUp, // Freelance & business
-  gift: Gift, // Cadeaux & dons
-  handshake: Handshake, // Emprunts
-  tag: Tag, // Catégorie personnalisée
-  droplet: SprayCan, // Maison & hygiène (courses de produits ménagers)
+  'shopping-cart': ShoppingCart,
+  navigation: Car,
+  zap: Zap,
+  home: House,
+  activity: Pill,
+  coffee: Coffee,
+  'alert-triangle': TriangleAlert,
+  briefcase: Briefcase,
+  'trending-up': TrendingUp,
+  gift: Gift,
+  handshake: Handshake,
+  tag: Tag,
+  droplet: SprayCan,
+  wrench: Wrench,
+  fuel: Fuel,
+  utensils: Utensils,
+  smartphone: Smartphone,
+  'graduation-cap': GraduationCap,
+  'piggy-bank': PiggyBank,
+  hammer: Hammer,
+  plane: Plane,
+  heart: Heart,
+  shield: Shield,
+  shirt: Shirt,
+  bus: Bus,
+  wifi: Wifi,
+  'book-open': BookOpen,
+  scissors: Scissors,
+  camera: Camera,
+  music: Music,
+  coins: Coins,
+  'shopping-bag': ShoppingBag,
 };
 
-/** Icônes proposées lors de la création d'une catégorie. */
-export const CATEGORY_ICON_CHOICES = ['tag', 'shopping-cart', 'navigation', 'coffee', 'activity', 'gift'] as const;
+/** Icônes proposées lors de la création ou modification d'une catégorie. */
+export const CATEGORY_ICON_CHOICES = [
+  'tag',
+  'shopping-cart',
+  'navigation',
+  'bus',
+  'fuel',
+  'wrench',
+  'briefcase',
+  'utensils',
+  'coffee',
+  'zap',
+  'wifi',
+  'smartphone',
+  'home',
+  'activity',
+  'heart',
+  'graduation-cap',
+  'book-open',
+  'shirt',
+  'scissors',
+  'hammer',
+  'plane',
+  'shield',
+  'gift',
+  'coins',
+  'piggy-bank',
+  'trending-up',
+  'shopping-bag',
+  'droplet',
+] as const;
+
+export const CATEGORY_COLOR_CHOICES = [
+  '#0B4F3A',
+  '#0284C7',
+  '#3B82F6',
+  '#10B981',
+  '#F59E0B',
+  '#EF4444',
+  '#8B5CF6',
+  '#EC4899',
+  '#64748B',
+] as const;
 
 export const PROVENANCE_ICONS: Record<IncomeProvenance, LucideIcon> = {
   SALARY: Briefcase,
   FREELANCE: Laptop,
+  MISSION: Wrench,
   SALE: ShoppingBag,
   GIFT: Gift,
   LOAN: Handshake,

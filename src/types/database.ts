@@ -38,13 +38,14 @@ export interface Category {
   color: string;
   type: CategoryType;
   is_default: number; // 0 ou 1
+  is_deleted?: number; // 0 ou 1
   created_at: string;
 }
 
 export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type TransactionNature = 'REGULAR' | 'UNEXPECTED' | 'REIMBURSABLE';
 export type TransactionUrgency = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
-export type IncomeProvenance = 'SALARY' | 'FREELANCE' | 'GIFT' | 'SALE' | 'LOAN' | 'OTHER';
+export type IncomeProvenance = 'SALARY' | 'FREELANCE' | 'MISSION' | 'GIFT' | 'SALE' | 'LOAN' | 'OTHER';
 
 export interface Transaction {
   id: string;
@@ -62,9 +63,14 @@ export interface Transaction {
   category_icon?: string | null;
   /** Nom de la catégorie (jointure, lecture seule). */
   category_name?: string | null;
+  /** Couleur de la catégorie (jointure, lecture seule). */
+  category_color?: string | null;
   /** Compte débité / crédité (jointure, lecture seule). */
   account_name?: string | null;
   account_type?: AccountType | null;
+  /** Compte destinataire pour un virement (jointure, lecture seule). */
+  destination_account_name?: string | null;
+  destination_account_type?: AccountType | null;
   date: string;
   notes?: string | null;
   receipt_uri?: string | null;
@@ -176,4 +182,27 @@ export interface Attachment {
   mime_type: string;
   file_size: number;
   created_at: string;
+}
+
+export type SavingsReminderRecurrence = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+export interface SavingsReminder {
+  id: string;
+  user_id: string;
+  title: string;
+  amount: number;
+  message?: string | null;
+  project_id?: string | null;
+  account_id?: string | null;
+  remind_date: string;
+  remind_time: string;
+  recurrence: SavingsReminderRecurrence;
+  is_active: number; // 0 ou 1
+  notification_id?: string | null;
+  last_triggered_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Jointures en lecture seule */
+  project_title?: string | null;
+  account_name?: string | null;
 }

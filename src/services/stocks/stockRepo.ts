@@ -34,6 +34,7 @@ export interface RestockBasketParams {
   accountId: string | null;
   totalAmount: number;
   items: RestockedItemInput[];
+  date?: string;
 }
 
 export interface RestockResult {
@@ -186,6 +187,7 @@ export async function restockBasket(
 
   const roundedAmount = Math.max(0, Math.round(totalAmount));
   const now = new Date().toISOString();
+  const txDate = params.date ?? now;
   const txIds: string[] = [];
 
   // 1. Débit du compte et enregistrement de dépense si un compte et un montant sont indiqués
@@ -242,7 +244,7 @@ export async function restockBasket(
           category_id, type, nature, urgency, provenance,
           date, notes, is_deleted, created_at, updated_at
         ) VALUES (?, ?, ?, ?, NULL, ?, 'EXPENSE', 'REGULAR', 'NORMAL', NULL, ?, ?, 0, ?, ?);`,
-        [txId, userId, split.amount, account.id, split.categoryId, now, note, now, now]
+        [txId, userId, split.amount, account.id, split.categoryId, txDate, note, now, now]
       );
 
       // Audit log & Sync queue
@@ -251,7 +253,7 @@ export async function restockBasket(
          VALUES (?, 'CREATE', ?, 'Réapprovisionnement stocks', ?);`,
         [
           txId,
-          JSON.stringify({ id: txId, amount: split.amount, accountId: account.id, categoryId: split.categoryId }),
+          JSON.stringify({ id: txId, amount: split.amount, accountId: account.id, account_name: account.name, categoryId: split.categoryId, date: txDate, notes: note }),
           now,
         ]
       );
@@ -262,7 +264,7 @@ export async function restockBasket(
         [
           `sync_${txId}`,
           txId,
-          JSON.stringify({ id: txId, amount: split.amount, accountId: account.id, categoryId: split.categoryId, date: now }),
+          JSON.stringify({ id: txId, amount: split.amount, accountId: account.id, categoryId: split.categoryId, date: txDate }),
           Date.now(),
         ]
       );
@@ -287,7 +289,7 @@ export async function restockBasket(
         last_restocked_at = ?,
         updated_at = ?
       WHERE id = ? AND user_id = ?;`,
-      [nextQty, updatedPrice, now, now, it.stockId, userId]
+      [nextQty, updatedPrice, txDate, now, it.stockId, userId]
     );
   }
 

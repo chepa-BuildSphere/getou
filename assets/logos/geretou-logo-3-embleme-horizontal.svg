@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100" width="360" height="100" role="img" aria-labelledby="logo3h-title">
+  <title id="logo3h-title">GERETOU — Emblème Foyer &amp; Boussole (Horizontal)</title>
+  <g transform="translate(8,8) scale(0.42)">
+    <circle cx="100" cy="100" r="84" fill="#ECFDF5" stroke="#0B4F3A" stroke-width="8" />
+    <path d="M62 66 L100 38 L138 66" fill="none" stroke="#10B981" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M132 88 A36 36 0 1 0 132 128 V112 H102" fill="none" stroke="#0B4F3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M148 54 L152 64 L162 68 L152 72 L148 82 L144 72 L134 68 L144 64 Z" fill="#F59E0B" />
+  </g>
+  <text x="108" y="54" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800" letter-spacing="1.5" fill="#0B4F3A">GERETOU</text>
+  <text x="110" y="76" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" letter-spacing="1.8" fill="#64748B">GESTION MAISON &amp; BUDGET</text>
+</svg>

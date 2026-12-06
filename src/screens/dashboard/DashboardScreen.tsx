@@ -44,6 +44,7 @@ import { SyncInfo, getLastSync, syncNow, IS_SYNC_UNDER_MAINTENANCE } from '../..
 import { formatSyncDate } from '../settings/BackupScreen';
 import { DeleteAccountModal } from '../settings/DeleteAccountModal';
 import { TransferModal } from '../../components/account/TransferModal';
+import { TransactionDetailModal } from '../../components/transaction/TransactionDetailModal';
 import { BudgetGauge, STATUS_COLORS } from '../../components/budget/BudgetGauge';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { Account, Transaction } from '../../types/database';
@@ -92,6 +93,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
   const [syncing, setSyncing] = useState(false);
   const [showAllTx, setShowAllTx] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
 
   const loadAll = async () => {
     if (!currentUser?.id) return;
@@ -387,11 +389,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
         {/* Dernières opérations */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Dernières opérations</Text>
-          {recentTransactions.length > RECENT_COLLAPSED ? (
-            <Pressable onPress={() => setShowAllTx(!showAllTx)} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.link}>{showAllTx ? 'Réduire' : `Tout afficher (${recentTransactions.length})`}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+            {recentTransactions.length > RECENT_COLLAPSED ? (
+              <Pressable onPress={() => setShowAllTx(!showAllTx)} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.link}>{showAllTx ? 'Réduire' : `Afficher (${recentTransactions.length})`}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => navigate('OPERATIONS')} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.link}>Tout voir →</Text>
             </Pressable>
-          ) : null}
+          </View>
         </View>
 
         {recentTransactions.length === 0 ? (
@@ -409,7 +416,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
               const { title, kind } = describeTransaction(tx);
               const brand = tx.account_type ? BRAND[tx.account_type] : null;
               return (
-                <View key={tx.id} style={[styles.txRow, i < txList.length - 1 && styles.txDivider]}>
+                <Pressable
+                  key={tx.id}
+                  onPress={() => setSelectedTx(tx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Détails de ${title}`}
+                  style={({ pressed }) => [
+                    styles.txRow,
+                    i < txList.length - 1 && styles.txDivider,
+                    pressed && { backgroundColor: colors.surface.muted },
+                  ]}
+                >
                   <View style={[styles.txIcon, { backgroundColor: isTransfer ? colors.surface.muted : isExp ? colors.accent.dangerBg : colors.accent.successBg }]}>
                     <TxIcon tx={tx} color={color} />
                   </View>
@@ -418,7 +435,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
                     <View style={styles.txMeta}>
                       {brand && tx.account_type ? (
                         <View style={[styles.txPill, { backgroundColor: brand.bg }]}>
-                          <Text style={[styles.txPillText, { color: brand.fg }]}>{ACCOUNT_TYPE_LABELS[tx.account_type]}</Text>
+                          <Text style={[styles.txPillText, { color: brand.fg }]}>{tx.account_name || ACCOUNT_TYPE_LABELS[tx.account_type]}</Text>
                         </View>
                       ) : null}
                       <Text style={styles.txDate} numberOfLines={1}>{relativeDate(tx.date)}</Text>
@@ -431,7 +448,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
                     </Text>
                     {kind ? <Text style={styles.txKind} numberOfLines={1}>{kind}</Text> : null}
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>
@@ -449,6 +466,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onOpenNewExpen
       </Pressable>
 
       <TransferModal visible={showTransfer} onClose={() => setShowTransfer(false)} onDone={loadAll} />
+
+      <TransactionDetailModal
+        visible={!!selectedTx}
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+        onUpdated={() => loadAll()}
+      />
 
       <DeleteAccountModal
         visible={!!accountToDelete}

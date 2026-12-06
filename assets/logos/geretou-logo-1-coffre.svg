@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="logo1-title logo1-desc">
+  <title id="logo1-title">GERETOU — Coffre Souverain &amp; Croissance</title>
+  <desc id="logo1-desc">Écusson vert émeraude abritant un G géométrique terminé par une flèche montante et un point or</desc>
+  <defs>
+    <linearGradient id="g1-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B4F3A" />
+      <stop offset="100%" stop-color="#063527" />
+    </linearGradient>
+    <linearGradient id="g1-accent" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#6EE7B7" />
+    </linearGradient>
+  </defs>
+  <path d="M100 14 L172 38 V98 C172 142 141 172 100 186 C59 172 28 142 28 98 V38 Z" fill="url(#g1-bg)" />
+  <path d="M100 24 L162 45 V98 C162 135 135 162 100 175 C65 162 38 135 38 98 V45 Z" fill="none" stroke="#10B981" stroke-opacity="0.35" stroke-width="2" />
+  <path d="M134 74 A42 42 0 1 0 138 118 H104" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M104 102 L138 102 L138 132" fill="none" stroke="url(#g1-accent)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="144" cy="56" r="10" fill="#F59E0B" />
+</svg>

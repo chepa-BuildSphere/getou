@@ -21,6 +21,7 @@ import {
 import { PinDots, PinPad } from '../../components/auth/PinPad';
 import { OptionBResetModal } from '../../components/auth/OptionBResetModal';
 import { BiometricSheet } from '../../components/auth/BiometricSheet';
+import { BrandMark } from '../../components/common/BrandMark';
 import { AuthService } from '../../services/auth/authService';
 import { PIN_LENGTH } from '../../services/auth/pinRules';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -74,6 +75,8 @@ export const LockScreen: React.FC = () => {
     if (next.length < PIN_LENGTH) return;
 
     setChecking(true);
+    // Laisse le 4e point s'afficher immédiatement avant la dérivation cryptographique
+    await new Promise((r) => setTimeout(r, 0));
     const result = await verifyPin(next);
     setChecking(false);
     if (result.success) return;
@@ -91,7 +94,7 @@ export const LockScreen: React.FC = () => {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.topBar}>
         <View style={styles.brand}>
-          <Wallet size={24} color={colors.primary.DEFAULT} />
+          <BrandMark size={32} animated />
           <Text style={styles.brandText}>GERETOU</Text>
         </View>
         <View style={styles.pill}>

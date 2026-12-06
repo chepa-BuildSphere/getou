@@ -28,11 +28,13 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useNavStore } from '../../store/useNavStore';
 import { showToast } from '../../store/useToastStore';
 import { ChangePinModal } from '../../components/settings/ChangePinModal';
+import { LogoProposalsModal } from '../../components/settings/LogoProposalsModal';
 import { IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 
@@ -49,6 +51,7 @@ export const SettingsScreen: React.FC = () => {
   const { goBack, navigate } = useNavStore();
 
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [logosModalOpen, setLogosModalOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(currentUser?.display_name || '');
   const [busyBio, setBusyBio] = useState(false);
@@ -290,6 +293,23 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <ChevronRight size={18} color={colors.text.muted} />
           </Pressable>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            onPress={() => setLogosModalOpen(true)}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.iconWrap, { backgroundColor: colors.primary.subtle }]}>
+              <Sparkles size={20} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Propositions de logo (3 concepts)</Text>
+              <Text style={styles.itemSub}>Comparer les 3 identités visuelles GERETOU</Text>
+            </View>
+            <ChevronRight size={18} color={colors.text.muted} />
+          </Pressable>
         </View>
 
         {/* SECTION 4 : SOUVERAINETÉ LOCALE */}
@@ -308,6 +328,7 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Modale de changement de code PIN */}
       <ChangePinModal visible={pinModalOpen} onClose={() => setPinModalOpen(false)} />
+      <LogoProposalsModal visible={logosModalOpen} onClose={() => setLogosModalOpen(false)} />
     </SafeAreaView>
   );
 };

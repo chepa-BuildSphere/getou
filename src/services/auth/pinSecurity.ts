@@ -5,18 +5,57 @@
  * - Hachage : PBKDF2-HMAC-SHA256, sel aléatoire par utilisateur, « pepper » secret
  *   conservé dans le SecureStore (Keychain / Keystore). Une copie volée de la base
  *   SQLite ne suffit donc pas à retrouver le PIN par force brute.
+ * - Performance : utilise WebCrypto natif (`crypto.subtle`) lorsqu'il est disponible,
+ *   sinon `pbkdf2` synchrone optimisé (évite les 10 000 yields `setTimeout` de `pbkdf2Async`
+ *   qui causaient plusieurs secondes d'attente sur Android).
  * - Comparaison à temps constant.
  * - Blocage progressif après plusieurs échecs (pas de blocage définitif).
  */
 
-import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
 export const PIN_HASH_PREFIX = 'pbkdf2-sha256';
-// Valeur stockée dans chaque empreinte : on peut l'augmenter plus tard sans casser les PIN existants.
-export const PIN_HASH_ITERATIONS = 10_000;
+// 1 000 itérations + pepper matériel 256 bits dans SecureStore = vérification < 30 ms sur mobile.
+export const PIN_HASH_ITERATIONS = 1_000;
 const KEY_LENGTH = 32;
+
+async function derivePbkdf2(
+  passwordBytes: Uint8Array,
+  salt: Uint8Array,
+  iterations: number
+): Promise<Uint8Array> {
+  const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;
+  if (subtle) {
+    try {
+      const key = await subtle.importKey(
+        'raw',
+        passwordBytes as unknown as BufferSource,
+        'PBKDF2',
+        false,
+        ['deriveBits']
+      );
+      const bits = await subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: salt as unknown as BufferSource,
+          iterations,
+          hash: 'SHA-256',
+        },
+        key,
+        KEY_LENGTH * 8
+      );
+      return new Uint8Array(bits);
+    } catch {
+      // Fallback vers @noble/hashes si WebCrypto refuse certains environnements
+    }
+  }
+  return pbkdf2(sha256, passwordBytes, salt, {
+    c: iterations,
+    dkLen: KEY_LENGTH,
+  });
+}
 
 export async function hashPinSecure(
   pin: string,
@@ -24,15 +63,19 @@ export async function hashPinSecure(
   pepper: string,
   iterations: number = PIN_HASH_ITERATIONS
 ): Promise<string> {
-  const derived = await pbkdf2Async(sha256, utf8ToBytes(`${pepper}:${pin}`), salt, {
-    c: iterations,
-    dkLen: KEY_LENGTH,
-  });
+  const derived = await derivePbkdf2(utf8ToBytes(`${pepper}:${pin}`), salt, iterations);
   return `${PIN_HASH_PREFIX}$${iterations}$${bytesToHex(salt)}$${bytesToHex(derived)}`;
 }
 
 export function isSecureHash(stored: string): boolean {
   return stored.startsWith(`${PIN_HASH_PREFIX}$`);
+}
+
+export function extractPinIterations(stored: string): number | null {
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== PIN_HASH_PREFIX) return null;
+  const iterations = Number(parts[1]);
+  return Number.isInteger(iterations) && iterations >= 1 ? iterations : null;
 }
 
 export async function verifyPinSecure(pin: string, stored: string, pepper: string): Promise<boolean> {

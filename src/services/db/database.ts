@@ -42,8 +42,8 @@ export async function initDatabase(): Promise<void> {
   // Catégories par défaut : ajoute celles qui manquent (nouvelles versions de l'app incluses)
   for (const cat of INITIAL_CATEGORIES) {
     await db.runAsync(
-      `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default)
-       VALUES (?, ?, ?, ?, ?, ?);`,
+      `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, is_deleted)
+       VALUES (?, ?, ?, ?, ?, ?, 0);`,
       [cat.id, cat.name, cat.icon, cat.color, cat.type, cat.is_default]
     );
   }
@@ -57,6 +57,10 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   const userColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(users);');
   if (!userColumns.some((c) => c.name === 'display_name')) {
     await db.execAsync('ALTER TABLE users ADD COLUMN display_name TEXT;');
+  }
+  const catColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(categories);');
+  if (!catColumns.some((c) => c.name === 'is_deleted')) {
+    await db.execAsync('ALTER TABLE categories ADD COLUMN is_deleted INTEGER DEFAULT 0;');
   }
   // Étape 10 (stocks) : niveau « plein » et date du dernier réapprovisionnement.
   const stockColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(stocks);');

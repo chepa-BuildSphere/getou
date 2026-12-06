@@ -11,6 +11,7 @@ import {
 import type {
   AnalyticsPeriod,
   AnalyticsSummary,
+  CustomDateRange,
   DiagnosticResult,
   RawTxRow,
 } from './analyticsCore.ts';
@@ -31,9 +32,10 @@ export async function fetchAnalyticsReport(
   db: SqlDb,
   userId: string,
   period: AnalyticsPeriod,
-  refDate: Date = new Date()
+  refDate: Date = new Date(),
+  customRange?: CustomDateRange
 ): Promise<AnalyticsReport> {
-  const range = getPeriodRange(period, refDate);
+  const range = getPeriodRange(period, refDate, customRange);
 
   // 1. Transactions de la période (Revenus et Dépenses uniquement, hors virements neutres)
   const rows = await db.all<RawTxRow>(
@@ -70,7 +72,7 @@ export async function fetchAnalyticsReport(
   const monthlyBudgetLimit = budgetRow?.limit_amount ?? null;
 
   // 3. Calculs statistiques
-  const summary = computeAnalytics(rows, period, refDate);
+  const summary = computeAnalytics(rows, period, refDate, customRange);
   const diagnostic = generateFinancialDiagnostic(summary, monthlyBudgetLimit);
 
   return {

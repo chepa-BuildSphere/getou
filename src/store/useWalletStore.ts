@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { useAlertStore } from './useAlertStore';
 import { AccountService, WalletSummary } from '../services/account/accountService';
 import type { TransferParams } from '../services/account/transferCore';
+import type { AccountConditions } from '../services/account/accountCore';
 import { Account, AccountType, AccountSubType } from '../types/database';
 
 interface WalletState {
@@ -25,9 +26,16 @@ interface WalletState {
     subType: AccountSubType,
     initialBalance: number
   ) => Promise<boolean>;
+  updateAccount: (
+    userId: string,
+    accountId: string,
+    params: { name: string; type: AccountType; subType: AccountSubType; balance?: number }
+  ) => Promise<string | null>;
+  inspectConditions: (userId: string, accountId: string) => Promise<AccountConditions>;
   checkCanDelete: (accountId: string) => Promise<{ canDelete: boolean; balance: number; reason?: string }>;
   transferFundsBeforeDeletion: (fromId: string, toId: string) => Promise<boolean>;
   softDeleteAccount: (accountId: string, userId: string) => Promise<boolean>;
+  hardDeleteAccount: (accountId: string, userId: string) => Promise<string | null>;
   /** Virement interne ; renvoie null si succès, sinon le message d'erreur à afficher. */
   transfer: (params: TransferParams) => Promise<string | null>;
 }
@@ -114,6 +122,36 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     } catch (err: any) {
       set({ isLoading: false, error: err.message });
       return false;
+    }
+  },
+
+  inspectConditions: async (userId: string, accountId: string) => {
+    return AccountService.inspectConditions(userId, accountId);
+  },
+
+  updateAccount: async (userId, accountId, params) => {
+    try {
+      set({ isLoading: true, error: null });
+      await AccountService.updateAccount(userId, accountId, params);
+      await get().fetchWallet(userId);
+      return null;
+    } catch (err: any) {
+      const msg = err?.message || 'Modification du compte impossible.';
+      set({ isLoading: false, error: msg });
+      return msg;
+    }
+  },
+
+  hardDeleteAccount: async (accountId: string, userId: string) => {
+    try {
+      set({ isLoading: true, error: null });
+      await AccountService.hardDeleteAccount(userId, accountId);
+      await get().fetchWallet(userId);
+      return null;
+    } catch (err: any) {
+      const msg = err?.message || 'Suppression du compte impossible.';
+      set({ isLoading: false, error: msg });
+      return msg;
     }
   },
 }));

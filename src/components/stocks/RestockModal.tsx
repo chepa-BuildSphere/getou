@@ -19,6 +19,8 @@ import {
 } from 'react-native';
 import { X, TriangleAlert, Check, ShoppingBag, Wallet } from 'lucide-react-native';
 import { AmountCard } from '../transaction/AmountCard';
+import { DatePickerField, dayToIsoWithCurrentTime } from '../common/DatePickerField';
+import { toDayString } from '../../services/agenda/deadlineCore';
 import { ShoppingLine, formatQty } from '../../services/stocks/stockCore';
 import { StockRecord } from '../../services/stocks/stockRepo';
 import { Account } from '../../types/database';
@@ -34,7 +36,8 @@ interface Props {
   onConfirm: (
     accountId: string | null,
     totalPaid: number,
-    items: { stockId: string; boughtQty: number; unitPrice?: number | null }[]
+    items: { stockId: string; boughtQty: number; unitPrice?: number | null }[],
+    date?: string
   ) => Promise<string | null>;
 }
 
@@ -48,6 +51,7 @@ export const RestockModal: React.FC<Props> = ({
   const keyboardHeight = useKeyboardHeight();
   const [amountPaid, setAmountPaid] = useState(0);
   const [accountId, setAccountId] = useState<string | null>(null);
+  const [purchaseDay, setPurchaseDay] = useState(toDayString(new Date()));
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +62,7 @@ export const RestockModal: React.FC<Props> = ({
     if (!visible) return;
     setAmountPaid(estimatedTotal);
     setAccountId(accounts[0]?.id ?? null);
+    setPurchaseDay(toDayString(new Date()));
     const initialQty: Record<string, number> = {};
     for (const l of lines) {
       initialQty[l.stock.id] = l.qty;
@@ -77,7 +82,7 @@ export const RestockModal: React.FC<Props> = ({
     }));
 
     setBusy(true);
-    const failure = await onConfirm(accountId, amountPaid, items);
+    const failure = await onConfirm(accountId, amountPaid, items, dayToIsoWithCurrentTime(purchaseDay));
     setBusy(false);
     if (failure) {
       setError(failure);
@@ -129,6 +134,9 @@ export const RestockModal: React.FC<Props> = ({
                 </Text>
               </Pressable>
             ) : null}
+
+            {/* Date de l'achat */}
+            <DatePickerField label="Date de l'achat" value={purchaseDay} onChange={setPurchaseDay} />
 
             {/* Portefeuille payeur */}
             <Text style={styles.label}>Payé avec quel compte ?</Text>

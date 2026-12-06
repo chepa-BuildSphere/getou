@@ -17,20 +17,30 @@ import {
   HardDrive,
   Wrench,
   ShieldCheck,
+  Download,
+  Upload,
+  Smartphone,
 } from 'lucide-react-native';
 import { useNavStore } from '../../store/useNavStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAlertStore } from '../../store/useAlertStore';
+import { useAgendaStore } from '../../store/useAgendaStore';
+import { useSavingsReminderStore } from '../../store/useSavingsReminderStore';
 import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import { GoogleSession, clearSession, isTokenValid, loadSession } from '../../services/google/googleSession';
 import { SyncInfo, fetchRemoteBackup, getLastSync, restoreBackup, syncNow, IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
 import { BackupFile, summarizeBackup } from '../../services/backup/backupFormat';
+import {
+  exportBackupToFile,
+  pickAndParseBackupFile,
+  restoreAlertPrefsFromBackup,
+} from '../../services/backup/localTransfer';
 import { DriveAuthError } from '../../services/backup/driveClient';
 import { getDatabase } from '../../services/db/database';
 import { realEmail } from '../../services/auth/identity';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 
-type Busy = null | 'signin' | 'sync' | 'check' | 'restore';
+type Busy = null | 'signin' | 'sync' | 'check' | 'restore' | 'export_file' | 'import_file';
 
 export function formatSyncDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
@@ -166,11 +176,56 @@ export const BackupScreen: React.FC = () => {
       const row = await db.getFirstAsync<{ pin_hash: string }>('SELECT pin_hash FROM users LIMIT 1;');
       if (!row) throw new Error('Aucun compte local trouvé.');
       await restoreBackup(remote, row.pin_hash);
+      await restoreAlertPrefsFromBackup(remote);
+      const restoredUid = (remote.tables.users[0]?.id as string | undefined) ?? currentUser?.id;
+      if (restoredUid) {
+        await useAgendaStore.getState().rescheduleAll(restoredUid).catch(() => {});
+        await useSavingsReminderStore.getState().rescheduleAll(restoredUid).catch(() => {});
+      }
       setRemote(null);
       // Recharge l'utilisateur restauré ; l'app se reverrouille par sécurité.
       await initAuth();
     } catch (e) {
       fail(e);
+      setBusy(null);
+    }
+  };
+
+  const exportFile = async () => {
+    recordActivity();
+    setMessage(null);
+    try {
+      setBusy('export_file');
+      const res = await exportBackupToFile();
+      setMessage({
+        kind: 'ok',
+        text: `Fichier « ${res.filename} » (${formatBytes(res.bytes)}) prêt ! Transférez-le sur votre nouveau téléphone puis importez-le depuis l'écran Sauvegarde ou Connexion.`,
+      });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const importFile = async () => {
+    recordActivity();
+    setMessage(null);
+    try {
+      setBusy('import_file');
+      const picked = await pickAndParseBackupFile();
+      if (!picked) {
+        setBusy(null);
+        return;
+      }
+      setRemote(picked.backup);
+      setMessage({
+        kind: 'ok',
+        text: `Sauvegarde « ${picked.fileName} » chargée. Vérifiez le résumé ci-dessous et confirmez la restauration.`,
+      });
+    } catch (e) {
+      fail(e);
+    } finally {
       setBusy(null);
     }
   };
@@ -198,8 +253,79 @@ export const BackupScreen: React.FC = () => {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} onTouchStart={recordActivity}>
-        <Text style={styles.title}>Sauvegarde & Synchronisation</Text>
-        <Text style={styles.subtitle}>Copie de vos données dans votre Google Drive, récupérable sur un autre téléphone.</Text>
+        <Text style={styles.title}>Sauvegarde & Transfert</Text>
+        <Text style={styles.subtitle}>Exportez toutes vos données en un fichier pour les transférer vers un nouveau téléphone.</Text>
+
+        {/* Transfert direct par fichier (.json) */}
+        <View style={styles.localTransferCard}>
+          <View style={styles.maintenanceHeader}>
+            <View style={[styles.maintenanceIconBox, { backgroundColor: colors.primary.container }]}>
+              <Smartphone size={22} color={colors.primary.DEFAULT} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.maintenanceTitle}>Transfert Nouveau Téléphone (.json)</Text>
+              <Text style={styles.localSub}>
+                Inclut comptes, opérations, catégories, logs, budgets, stocks, dettes, projets et rappels.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.localActions}>
+            <Pressable
+              onPress={exportFile}
+              disabled={busy !== null}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.exportBtn, (pressed || busy !== null) && { opacity: 0.85 }]}
+            >
+              {busy === 'export_file' ? (
+                <ActivityIndicator color={colors.text.inverted} />
+              ) : (
+                <Upload size={18} color={colors.text.inverted} />
+              )}
+              <Text style={styles.exportBtnText}>Exporter tout</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={importFile}
+              disabled={busy !== null}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.importBtn, (pressed || busy !== null) && { opacity: 0.85 }]}
+            >
+              {busy === 'import_file' ? (
+                <ActivityIndicator color={colors.primary.DEFAULT} />
+              ) : (
+                <Download size={18} color={colors.primary.DEFAULT} />
+              )}
+              <Text style={styles.importBtnText}>Importer fichier</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {remote && remoteSummary ? (
+          <View style={[styles.card, styles.restoreCard]}>
+            <Text style={styles.cardTitle}>Sauvegarde prête ({formatSyncDate(remote.created_at)})</Text>
+            <Text style={styles.cardText}>
+              {remoteSummary.accounts} compte(s), {remoteSummary.transactions} transaction(s), {remoteSummary.stocks} produit(s) en
+              stock, {remoteSummary.debts} dette(s)/créance(s).
+            </Text>
+            {otherOwner ? (
+              <Text style={styles.warnText}>Attention : cette sauvegarde appartient à {remote.owner_email}.</Text>
+            ) : null}
+            <Text style={styles.warnText}>Vos données actuelles sur ce téléphone seront remplacées.</Text>
+            <Pressable
+              onPress={confirmRestore}
+              disabled={busy !== null}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.dangerBtn, pressed && { opacity: 0.85 }]}
+            >
+              {busy === 'restore' ? <ActivityIndicator color={colors.text.inverted} /> : <CloudDownload size={18} color={colors.text.inverted} />}
+              <Text style={styles.dangerBtnText}>Remplacer mes données par cette sauvegarde</Text>
+            </Pressable>
+            <Pressable onPress={() => setRemote(null)} accessibilityRole="button" style={styles.linkBtn}>
+              <Text style={styles.linkText}>Annuler</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {IS_SYNC_UNDER_MAINTENANCE ? (
           <View style={styles.maintenanceCard}>
@@ -348,32 +474,7 @@ export const BackupScreen: React.FC = () => {
           </Text>
         </View>
 
-        {session ? (
-          remote && remoteSummary ? (
-            <View style={[styles.card, styles.restoreCard]}>
-              <Text style={styles.cardTitle}>Sauvegarde du {formatSyncDate(remote.created_at)}</Text>
-              <Text style={styles.cardText}>
-                {remoteSummary.accounts} compte(s), {remoteSummary.transactions} transaction(s), {remoteSummary.stocks} produit(s) en
-                stock, {remoteSummary.debts} dette(s)/créance(s).
-              </Text>
-              {otherOwner ? (
-                <Text style={styles.warnText}>Attention : cette sauvegarde appartient à {remote.owner_email}.</Text>
-              ) : null}
-              <Text style={styles.warnText}>Vos données actuelles sur ce téléphone seront remplacées.</Text>
-              <Pressable
-                onPress={confirmRestore}
-                disabled={busy !== null}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.dangerBtn, pressed && { opacity: 0.85 }]}
-              >
-                {busy === 'restore' ? <ActivityIndicator color={colors.text.inverted} /> : <CloudDownload size={18} color={colors.text.inverted} />}
-                <Text style={styles.dangerBtnText}>Remplacer mes données par cette sauvegarde</Text>
-              </Pressable>
-              <Pressable onPress={() => setRemote(null)} accessibilityRole="button" style={styles.linkBtn}>
-                <Text style={styles.linkText}>Annuler</Text>
-              </Pressable>
-            </View>
-          ) : (
+        {session && !(remote && remoteSummary) ? (
             <Pressable
               onPress={checkRemote}
               disabled={IS_SYNC_UNDER_MAINTENANCE || busy !== null}
@@ -393,7 +494,6 @@ export const BackupScreen: React.FC = () => {
                 {IS_SYNC_UNDER_MAINTENANCE ? 'Restauration en maintenance' : 'Restaurer depuis Google Drive'}
               </Text>
             </Pressable>
-          )
         ) : null}
 
         {session ? (
@@ -586,4 +686,40 @@ const styles = StyleSheet.create({
   disabledBtn: {
     opacity: 0.55,
   },
+  localTransferCard: {
+    backgroundColor: colors.surface.card,
+    borderRadius: radii.xl,
+    borderWidth: 1.5,
+    borderColor: colors.primary.container,
+    padding: spacing.base,
+    gap: spacing.md,
+  },
+  localSub: { fontSize: typography.sizes.caption, color: colors.text.secondary, marginTop: 2, lineHeight: 17 },
+  localActions: { flexDirection: 'row', gap: spacing.sm },
+  exportBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 48,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary.DEFAULT,
+    paddingHorizontal: spacing.sm,
+  },
+  exportBtnText: { color: colors.text.inverted, fontWeight: typography.weights.bold, fontSize: typography.sizes.bodySm },
+  importBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 48,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary.subtle,
+    borderWidth: 1,
+    borderColor: colors.primary.DEFAULT,
+    paddingHorizontal: spacing.sm,
+  },
+  importBtnText: { color: colors.primary.DEFAULT, fontWeight: typography.weights.bold, fontSize: typography.sizes.bodySm },
 });

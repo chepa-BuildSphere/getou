@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS categories (
     color TEXT NOT NULL,
     type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME', 'BOTH')),
     is_default INTEGER DEFAULT 0,
+    is_deleted INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -228,6 +229,29 @@ CREATE TABLE IF NOT EXISTS attachments (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
 );
+
+-- Table 13: savings_reminders (rappels personnalisés d'épargne)
+CREATE TABLE IF NOT EXISTS savings_reminders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    amount REAL NOT NULL,
+    message TEXT,
+    project_id TEXT,
+    account_id TEXT,
+    remind_date TEXT NOT NULL,
+    remind_time TEXT NOT NULL DEFAULT '09:00',
+    recurrence TEXT NOT NULL DEFAULT 'NONE' CHECK (recurrence IN ('NONE', 'DAILY', 'WEEKLY', 'MONTHLY')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    notification_id TEXT,
+    last_triggered_at TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_savings_reminders_user ON savings_reminders(user_id, is_active, remind_date);
 `;
 
 export const INITIAL_CATEGORIES = [
@@ -240,6 +264,7 @@ export const INITIAL_CATEGORIES = [
   { id: 'cat_imprevus', name: 'Imprévus & Urgences', icon: 'alert-triangle', color: '#DC2626', type: 'EXPENSE', is_default: 1 },
   { id: 'cat_frais', name: 'Frais & commissions', icon: 'tag', color: '#64748B', type: 'EXPENSE', is_default: 1 },
   { id: 'cat_maison', name: 'Maison & Hygiène', icon: 'droplet', color: '#0EA5E9', type: 'EXPENSE', is_default: 1 },
+  { id: 'cat_mission', name: 'Déplacements & Interventions', icon: 'wrench', color: '#0284C7', type: 'BOTH', is_default: 1 },
   { id: 'cat_salaire', name: 'Salaire Principal', icon: 'briefcase', color: '#0B4F3A', type: 'INCOME', is_default: 1 },
   { id: 'cat_freelance', name: 'Freelance & Business', icon: 'trending-up', color: '#059669', type: 'INCOME', is_default: 1 },
   { id: 'cat_dons', name: 'Cadeaux & Dons reçus', icon: 'gift', color: '#6366F1', type: 'INCOME', is_default: 1 },

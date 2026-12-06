@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100" width="360" height="100" role="img" aria-labelledby="logo1h-title">
+  <title id="logo1h-title">GERETOU — Coffre Souverain (Horizontal)</title>
+  <defs>
+    <linearGradient id="g1h-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B4F3A" />
+      <stop offset="100%" stop-color="#063527" />
+    </linearGradient>
+    <linearGradient id="g1h-accent" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#6EE7B7" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(8,8) scale(0.42)">
+    <path d="M100 14 L172 38 V98 C172 142 141 172 100 186 C59 172 28 142 28 98 V38 Z" fill="url(#g1h-bg)" />
+    <path d="M134 74 A42 42 0 1 0 138 118 H104" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M104 102 L138 102 L138 132" fill="none" stroke="url(#g1h-accent)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="144" cy="56" r="10" fill="#F59E0B" />
+  </g>
+  <text x="108" y="54" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800" letter-spacing="1.5" fill="#0B4F3A">GERETOU</text>
+  <text x="110" y="76" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" letter-spacing="2" fill="#64748B">COFFRE FINANCIER LOCAL</text>
+</svg>

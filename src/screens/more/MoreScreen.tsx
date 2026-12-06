@@ -6,6 +6,7 @@
 import React from 'react';
 import { SafeAreaView, ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import {
+  ReceiptText,
   HandCoins,
   Target,
   CalendarDays,
@@ -24,6 +25,7 @@ import { IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 
 export const MODULES: { key: ModuleScreen; title: string; subtitle: string; Icon: typeof Target; badge?: string }[] = [
+  { key: 'OPERATIONS', title: 'Toutes les opérations', subtitle: 'Historique complet, détails, modification & logs', Icon: ReceiptText },
   { key: 'DEBTS', title: 'Dettes & Créances', subtitle: 'Qui vous doit, ce que vous devez', Icon: HandCoins },
   { key: 'PROJECTS', title: "Projets & Épargne", subtitle: "Objectifs d'achat et coffres dédiés", Icon: Target },
   { key: 'AGENDA', title: 'Agenda & Échéances', subtitle: 'Factures et paiements à venir', Icon: CalendarDays },
@@ -31,10 +33,9 @@ export const MODULES: { key: ModuleScreen; title: string; subtitle: string; Icon
   { key: 'NOTIFICATIONS', title: 'Notifications', subtitle: "Centre d'alertes et historique", Icon: Bell },
   {
     key: 'BACKUP',
-    title: 'Sauvegarde Google Drive',
-    subtitle: IS_SYNC_UNDER_MAINTENANCE ? 'En maintenance · Données locales sécurisées' : 'Synchroniser et restaurer vos données',
+    title: 'Sauvegarde & Transfert',
+    subtitle: 'Exporter / importer (.json) vers un nouveau téléphone',
     Icon: CloudUpload,
-    badge: IS_SYNC_UNDER_MAINTENANCE ? 'Maintenance' : undefined,
   },
   { key: 'SETTINGS', title: 'Sécurité & Réglages', subtitle: 'Code PIN, biométrie, sauvegarde', Icon: ShieldCheck },
   { key: 'TRASH', title: 'Corbeille', subtitle: 'Restaurer les éléments supprimés', Icon: Trash2 },

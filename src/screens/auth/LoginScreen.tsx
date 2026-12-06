@@ -6,18 +6,20 @@
 
 import React, { useState } from 'react';
 import { SafeAreaView, ScrollView, View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { ArrowLeft, Wallet, ShieldCheck, CloudDownload, CircleCheck, TriangleAlert, CloudOff, ArrowRight, FolderLock, Wrench } from 'lucide-react-native';
+import { ArrowLeft, ShieldCheck, CloudDownload, CircleCheck, TriangleAlert, CloudOff, ArrowRight, FolderLock, Wrench, Upload } from 'lucide-react-native';
+import { BrandMark } from '../../components/common/BrandMark';
 import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import { GoogleSession } from '../../services/google/googleSession';
 import { fetchRemoteBackup, IS_SYNC_UNDER_MAINTENANCE } from '../../services/backup/syncService';
 import { BackupFile, summarizeBackup } from '../../services/backup/backupFormat';
+import { pickAndParseBackupFile } from '../../services/backup/localTransfer';
 import { formatSyncDate } from '../settings/BackupScreen';
 import { colors, radii, spacing, typography } from '../../theme/tokens';
 
 type State =
   | { kind: 'idle' }
   | { kind: 'busy'; label: string }
-  | { kind: 'found'; session: GoogleSession; backup: BackupFile }
+  | { kind: 'found'; session?: GoogleSession | null; fileName?: string; backup: BackupFile }
   | { kind: 'notFound'; session: GoogleSession }
   | { kind: 'error'; message: string };
 
@@ -46,6 +48,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBack, onRestore, onC
     }
   };
 
+  const importLocalFile = async () => {
+    try {
+      setState({ kind: 'busy', label: 'Lecture du fichier de sauvegarde…' });
+      const picked = await pickAndParseBackupFile();
+      if (!picked) return setState({ kind: 'idle' });
+      setState({ kind: 'found', fileName: picked.fileName, backup: picked.backup });
+    } catch (e) {
+      setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const busy = state.kind === 'busy';
   const summary = state.kind === 'found' ? summarizeBackup(state.backup) : null;
   const ownerName = state.kind === 'found' ? (state.backup.tables.users[0]?.display_name as string | undefined) : undefined;
@@ -63,7 +76,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBack, onRestore, onC
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.logoWrap}>
           <View style={styles.logo}>
-            <Wallet size={36} color={colors.primary.container} />
+            <BrandMark size={80} animated />
             <View style={styles.logoBadge}>
               <ShieldCheck size={14} color={colors.primary.DEFAULT} />
             </View>
@@ -96,7 +109,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBack, onRestore, onC
               <Text style={styles.foundTitle}>Sauvegarde trouvée</Text>
             </View>
             <Text style={styles.foundLine}>
-              {ownerName ? `${ownerName} · ` : ''}{state.session.email}
+              {ownerName ? `${ownerName} · ` : ''}{state.session?.email || state.fileName || 'Fichier local'}
             </Text>
             <Text style={styles.foundLine}>Dernière sauvegarde : {formatSyncDate(state.backup.created_at)}</Text>
             <Text style={styles.foundLine}>
@@ -119,30 +132,42 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBack, onRestore, onC
             </Text>
           </View>
         ) : (
-          <Pressable
-            onPress={connect}
-            disabled={IS_SYNC_UNDER_MAINTENANCE || busy || !configured}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.googleBtn,
-              (pressed || !configured || IS_SYNC_UNDER_MAINTENANCE) && { opacity: 0.6 },
-            ]}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.text.primary} />
-            ) : (
-              <View style={styles.gMark}>
-                <Text style={styles.gMarkText}>G</Text>
-              </View>
-            )}
-            <Text style={styles.googleBtnText}>
-              {IS_SYNC_UNDER_MAINTENANCE
-                ? 'Restauration en maintenance'
-                : busy
-                ? state.label
-                : 'Continuer avec Google'}
-            </Text>
-          </Pressable>
+          <>
+            <Pressable
+              onPress={importLocalFile}
+              disabled={busy}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.fileBtn, pressed && { opacity: 0.85 }]}
+            >
+              <Upload size={20} color={colors.text.inverted} />
+              <Text style={styles.fileBtnText}>Importer un fichier de sauvegarde (.json)</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={connect}
+              disabled={IS_SYNC_UNDER_MAINTENANCE || busy || !configured}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.googleBtn,
+                (pressed || !configured || IS_SYNC_UNDER_MAINTENANCE) && { opacity: 0.6 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.text.primary} />
+              ) : (
+                <View style={styles.gMark}>
+                  <Text style={styles.gMarkText}>G</Text>
+                </View>
+              )}
+              <Text style={styles.googleBtnText}>
+                {IS_SYNC_UNDER_MAINTENANCE
+                  ? 'Restauration Drive en maintenance'
+                  : busy
+                  ? state.label
+                  : 'Continuer avec Google'}
+              </Text>
+            </Pressable>
+          </>
         )}
 
         {state.kind === 'error' ? (
@@ -216,6 +241,17 @@ const styles = StyleSheet.create({
   brand: { marginTop: spacing.md, fontSize: typography.sizes.title, fontWeight: typography.weights.extrabold, color: colors.primary.DEFAULT },
   title: { marginTop: spacing.xs, fontSize: 26, fontWeight: typography.weights.extrabold, color: colors.text.primary },
   subtitle: { marginTop: spacing.xs, fontSize: typography.sizes.body, lineHeight: 21, color: colors.text.secondary, textAlign: 'center' },
+  fileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 54,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary.DEFAULT,
+    paddingHorizontal: spacing.base,
+  },
+  fileBtnText: { fontSize: typography.sizes.body, fontWeight: typography.weights.bold, color: colors.text.inverted },
   googleBtn: {
     flexDirection: 'row',
     alignItems: 'center',

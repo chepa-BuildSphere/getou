@@ -8,6 +8,7 @@ import type { IncomeProvenance, TransactionType } from '../../types/database';
 export const PROVENANCE_LABELS: Record<IncomeProvenance, string> = {
   SALARY: 'Salaire',
   FREELANCE: 'Prestation / Freelance',
+  MISSION: 'Déplacements / Mission (Bara)',
   SALE: 'Vente d’un bien',
   GIFT: 'Don / Cadeau',
   LOAN: 'Crédit / Emprunt',
@@ -55,6 +56,11 @@ const CATEGORY_DISPLAY: Record<string, { short: string; hint: string }> = {
   cat_loisirs: { short: 'Loisirs', hint: 'Famille & sorties' },
   cat_imprevus: { short: 'Imprévus', hint: 'Dépannage, urgences' },
   cat_frais: { short: 'Frais', hint: 'Commissions Wave, MoMo…' },
+  cat_maison: { short: 'Maison', hint: 'Hygiène & entretien' },
+  cat_mission: { short: 'Déplacements', hint: 'Interventions & frais travail' },
+  cat_salaire: { short: 'Salaire', hint: 'Paie mensuelle' },
+  cat_freelance: { short: 'Business', hint: 'Prestations & ventes' },
+  cat_dons: { short: 'Dons reçus', hint: 'Cadeaux & soutiens' },
 };
 
 export function categoryDisplay(cat: { id: string; name: string }): { short: string; hint: string } {

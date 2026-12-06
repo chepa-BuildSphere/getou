@@ -9,6 +9,9 @@ import { X, TriangleAlert, Check, NotebookPen, CircleX, CircleCheck } from 'luci
 import { AmountCard } from '../../components/transaction/AmountCard';
 import { AccountSelector } from '../../components/transaction/AccountSelector';
 import { CategoryGrid } from '../../components/transaction/CategoryGrid';
+import { DatePickerField, dayToIsoWithCurrentTime } from '../../components/common/DatePickerField';
+import { AddAccountModal } from '../../components/account/AddAccountModal';
+import { toDayString } from '../../services/agenda/deadlineCore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { useTransactionStore } from '../../store/useTransactionStore';
@@ -39,16 +42,27 @@ interface NouvelleDepenseScreenProps {
 export const NouvelleDepenseScreen: React.FC<NouvelleDepenseScreenProps> = ({ onClose, onSwitchToIncome, onSuccess }) => {
   const { currentUser, recordActivity } = useAuthStore();
   const { summary, fetchWallet } = useWalletStore();
-  const { categories, selectedCategoryId, selectCategory, fetchCategories, createExpense, addCustomCategory, isLoading } =
-    useTransactionStore();
+  const {
+    categories,
+    selectedCategoryId,
+    selectCategory,
+    fetchCategories,
+    createExpense,
+    addCustomCategory,
+    editCategory,
+    removeCategory,
+    isLoading,
+  } = useTransactionStore();
 
   const accounts = summary.accounts.filter((a) => a.is_archived === 0);
   const [amount, setAmount] = useState(0);
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id ?? '');
+  const [day, setDay] = useState(toDayString(new Date()));
   const [notes, setNotes] = useState('');
   const [nature, setNature] = useState<TransactionNature>('REGULAR');
   const [urgency, setUrgency] = useState<TransactionUrgency>('NORMAL');
   const [formError, setFormError] = useState<string | null>(null);
+  const [showAddAccount, setShowAddAccount] = useState(false);
 
   useEffect(() => {
     fetchCategories('EXPENSE');
@@ -65,7 +79,7 @@ export const NouvelleDepenseScreen: React.FC<NouvelleDepenseScreenProps> = ({ on
     if (!currentUser) return;
     recordActivity();
     if (amount <= 0) return setFormError('Saisissez un montant supérieur à 0 FCFA.');
-    if (!selectedAccountId) return setFormError('Choisissez le compte qui paie cette dépense.');
+    if (!selectedAccountId) return setFormError('Choisissez le compte ou endroit qui paie cette dépense.');
     if (!selectedCategoryId) return setFormError('Choisissez une catégorie.');
 
     const tx = await createExpense({
@@ -75,6 +89,7 @@ export const NouvelleDepenseScreen: React.FC<NouvelleDepenseScreenProps> = ({ on
       categoryId: selectedCategoryId,
       nature,
       urgency,
+      date: dayToIsoWithCurrentTime(day),
       notes: notes.trim() || undefined,
     });
     if (!tx) return setFormError("Impossible d'enregistrer la dépense. Réessayez.");
@@ -125,13 +140,23 @@ export const NouvelleDepenseScreen: React.FC<NouvelleDepenseScreenProps> = ({ on
           </View>
         </View>
 
-        <AccountSelector accounts={accounts} selectedAccountId={selectedAccountId} onSelectAccount={setSelectedAccountId} label="Compte source" />
+        <DatePickerField label="Date de la dépense / achat" value={day} onChange={setDay} />
+
+        <AccountSelector
+          accounts={accounts}
+          selectedAccountId={selectedAccountId}
+          onSelectAccount={setSelectedAccountId}
+          label="Endroit / Compte à débiter"
+          onAddAccount={() => setShowAddAccount(true)}
+        />
 
         <CategoryGrid
           categories={categories}
           selectedCategoryId={selectedCategoryId || ''}
           onSelectCategory={selectCategory}
           onAddCategory={async (name, icon, color) => !!(await addCustomCategory(name, icon, color, 'EXPENSE'))}
+          onEditCategory={(id, name, icon, color) => editCategory(id, { name, icon, color }, 'EXPENSE')}
+          onDeleteCategory={(id) => removeCategory(id, 'EXPENSE')}
         />
 
         <View style={styles.box}>
@@ -199,6 +224,8 @@ export const NouvelleDepenseScreen: React.FC<NouvelleDepenseScreenProps> = ({ on
           <Text style={styles.footNoteText}>Enregistrement local immédiat, même sans connexion</Text>
         </View>
       </View>
+
+      <AddAccountModal visible={showAddAccount} onClose={() => setShowAddAccount(false)} defaultDedicatedPlace />
     </SafeAreaView>
   );
 };

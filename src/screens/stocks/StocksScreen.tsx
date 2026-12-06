@@ -633,12 +633,13 @@ export const StocksScreen: React.FC = () => {
         lines={shoppingLines}
         accounts={accounts}
         onClose={() => setRestockModalOpen(false)}
-        onConfirm={async (accountId, totalPaid, items) => {
+        onConfirm={async (accountId, totalPaid, items, date) => {
           const failure = await restock({
             userId: uid,
             accountId,
             totalAmount: totalPaid,
             items,
+            date,
           });
           if (!failure) {
             showToast({

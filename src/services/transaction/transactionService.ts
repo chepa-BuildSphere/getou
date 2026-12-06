@@ -5,15 +5,41 @@
  */
 
 import { getDatabase, withTransaction } from '../db/database';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import {
+  listCategories,
+  createCategory,
+  updateCategory as coreUpdateCategory,
+  deleteCategory as coreDeleteCategory,
+  listTransactions,
+  getTransactionById as coreGetTransactionById,
+  updateTransaction as coreUpdateTransaction,
+  listAuditLogsForTransaction,
+  listAllAuditLogs,
+  TransactionFilter,
+  UpdateTransactionParams,
+  AuditLogWithTx,
+  SqlDb,
+} from './transactionCore';
 import {
   Transaction,
-  TransactionType,
   TransactionNature,
   TransactionUrgency,
   IncomeProvenance,
   Category,
   Account,
+  AuditLogItem,
 } from '../../types/database';
+
+function adaptDb(db: SQLiteDatabase): SqlDb {
+  return {
+    all: <T,>(sql: string, p: unknown[] = []) => db.getAllAsync<T>(sql, p as never[]),
+    get: <T,>(sql: string, p: unknown[] = []) => db.getFirstAsync<T>(sql, p as never[]),
+    run: async (sql: string, p: unknown[] = []) => {
+      await db.runAsync(sql, p as never[]);
+    },
+  };
+}
 
 export interface CreateExpenseParams {
   userId: string;
@@ -45,13 +71,7 @@ export class TransactionService {
    */
   public static async getCategories(type?: 'EXPENSE' | 'INCOME'): Promise<Category[]> {
     const db = await getDatabase();
-    if (type) {
-      return await db.getAllAsync<Category>(
-        "SELECT * FROM categories WHERE type = ? OR type = 'BOTH' ORDER BY is_default DESC, name ASC;",
-        [type]
-      );
-    }
-    return await db.getAllAsync<Category>('SELECT * FROM categories ORDER BY is_default DESC, name ASC;');
+    return listCategories(adaptDb(db), type);
   }
 
   /**
@@ -64,19 +84,26 @@ export class TransactionService {
     type: 'EXPENSE' | 'INCOME' | 'BOTH'
   ): Promise<Category> {
     const db = await getDatabase();
-    const catId = `cat_custom_${Date.now()}`;
-    await db.runAsync(
-      `INSERT INTO categories (id, name, icon, color, type, is_default)
-       VALUES (?, ?, ?, ?, ?, 0);`,
-      [catId, name.trim(), icon, color, type]
-    );
+    return createCategory(adaptDb(db), { name, icon, color, type });
+  }
 
-    const created = await db.getFirstAsync<Category>(
-      'SELECT * FROM categories WHERE id = ?;',
-      [catId]
-    );
-    if (!created) throw new Error('Échec de la création de catégorie');
-    return created;
+  /**
+   * Modifie une catégorie existante
+   */
+  public static async updateCategory(
+    categoryId: string,
+    params: { name: string; icon: string; color: string }
+  ): Promise<Category> {
+    const db = await getDatabase();
+    return coreUpdateCategory(adaptDb(db), categoryId, params);
+  }
+
+  /**
+   * Supprime (archivage logique) une catégorie en préservant l'historique
+   */
+  public static async deleteCategory(categoryId: string): Promise<void> {
+    const db = await getDatabase();
+    return coreDeleteCategory(adaptDb(db), categoryId);
   }
 
   /**
@@ -84,15 +111,45 @@ export class TransactionService {
    */
   public static async getRecentTransactions(userId: string, limit: number = 20): Promise<Transaction[]> {
     const db = await getDatabase();
-    return await db.getAllAsync<Transaction>(
-      `SELECT t.*, c.icon AS category_icon, c.name AS category_name, a.name AS account_name, a.type AS account_type
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       LEFT JOIN accounts a ON a.id = t.account_id
-       WHERE t.user_id = ? AND t.is_deleted = 0
-       ORDER BY t.date DESC LIMIT ?;`,
-      [userId, limit]
-    );
+    return listTransactions(adaptDb(db), userId, { limit });
+  }
+
+  /**
+   * Récupère toutes les opérations filtrées de l'utilisateur
+   */
+  public static async getTransactions(
+    userId: string,
+    filter: TransactionFilter = {}
+  ): Promise<Transaction[]> {
+    const db = await getDatabase();
+    return listTransactions(adaptDb(db), userId, filter);
+  }
+
+  public static async getTransactionById(
+    userId: string,
+    txId: string
+  ): Promise<Transaction | null> {
+    const db = await getDatabase();
+    return coreGetTransactionById(adaptDb(db), userId, txId);
+  }
+
+  /**
+   * Modifie une opération existante (sans possibilité de suppression) avec logs d'audit.
+   */
+  public static async updateTransaction(params: UpdateTransactionParams): Promise<Transaction> {
+    return withTransaction(async (txDb) => {
+      return coreUpdateTransaction(adaptDb(txDb), params);
+    });
+  }
+
+  public static async getAuditLogsForTransaction(txId: string): Promise<AuditLogItem[]> {
+    const db = await getDatabase();
+    return listAuditLogsForTransaction(adaptDb(db), txId);
+  }
+
+  public static async getAllAuditLogs(userId: string, limit: number = 200): Promise<AuditLogWithTx[]> {
+    const db = await getDatabase();
+    return listAllAuditLogs(adaptDb(db), userId, limit);
   }
 
   /**
@@ -162,13 +219,27 @@ export class TransactionService {
         [amount, now, accountId]
       );
 
+      const cat = await txDb.getFirstAsync<Category>('SELECT * FROM categories WHERE id = ?;', [categoryId]);
+
       // 4. Audit Log
       await txDb.runAsync(
         `INSERT INTO audit_log (transaction_id, action, new_data, reason, modified_at)
          VALUES (?, 'CREATE', ?, 'Enregistrement dépense express', ?);`,
         [
           txId,
-          JSON.stringify({ id: txId, amount, accountId, categoryId, type: 'EXPENSE' }),
+          JSON.stringify({
+            id: txId,
+            amount,
+            account_id: accountId,
+            account_name: account.name,
+            category_id: categoryId,
+            category_name: cat?.name ?? null,
+            date,
+            notes: notes || null,
+            nature,
+            urgency,
+            type: 'EXPENSE',
+          }),
           now,
         ]
       );
@@ -283,7 +354,33 @@ export class TransactionService {
         [amount, now, accountId]
       );
 
-      // 5. File d'attente de synchronisation
+      const cat = categoryId
+        ? await txDb.getFirstAsync<Category>('SELECT * FROM categories WHERE id = ?;', [categoryId])
+        : null;
+
+      // 5. Audit Log
+      await txDb.runAsync(
+        `INSERT INTO audit_log (transaction_id, action, new_data, reason, modified_at)
+         VALUES (?, 'CREATE', ?, 'Enregistrement entrée / revenu', ?);`,
+        [
+          txId,
+          JSON.stringify({
+            id: txId,
+            amount,
+            account_id: accountId,
+            account_name: account.name,
+            category_id: categoryId || null,
+            category_name: cat?.name ?? null,
+            provenance,
+            date,
+            notes: notes || null,
+            type: 'INCOME',
+          }),
+          now,
+        ]
+      );
+
+      // 6. File d'attente de synchronisation
       await txDb.runAsync(
         `INSERT INTO sync_queue (mutation_id, table_name, operation, record_id, payload, timestamp, status)
          VALUES (?, 'transactions', 'INSERT', ?, ?, ?, 'PENDING');`,

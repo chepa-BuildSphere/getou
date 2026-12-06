@@ -10,6 +10,10 @@ import { X, TriangleAlert, Check, NotebookPen, CircleX, CircleCheck, Info, Arrow
 import * as Haptics from 'expo-haptics';
 import { AmountCard } from '../../components/transaction/AmountCard';
 import { AccountSelector } from '../../components/transaction/AccountSelector';
+import { CategoryGrid } from '../../components/transaction/CategoryGrid';
+import { DatePickerField, dayToIsoWithCurrentTime } from '../../components/common/DatePickerField';
+import { AddAccountModal } from '../../components/account/AddAccountModal';
+import { toDayString } from '../../services/agenda/deadlineCore';
 import { PROVENANCE_ICONS } from '../../components/common/AppIcons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
@@ -23,6 +27,7 @@ const PRESETS = [10000, 50000, 100000, 200000];
 const PROVENANCES: { id: IncomeProvenance; title: string; subtitle: string; isDebt?: boolean }[] = [
   { id: 'SALARY', title: 'Salaire', subtitle: 'Revenu fixe récurrent' },
   { id: 'FREELANCE', title: 'Prestation / Freelance', subtitle: 'Facture client' },
+  { id: 'MISSION', title: 'Déplacements / Bara', subtitle: 'Frais d’intervention' },
   { id: 'SALE', title: 'Vente d’un bien', subtitle: 'Commerce, objet' },
   { id: 'GIFT', title: 'Don / Cadeau', subtitle: 'Soutien famille' },
   { id: 'LOAN', title: 'Crédit / Emprunt', subtitle: 'Enregistré en dette', isDebt: true },
@@ -38,20 +43,36 @@ interface NouveauRevenuScreenProps {
 export const NouveauRevenuScreen: React.FC<NouveauRevenuScreenProps> = ({ onClose, onSwitchToExpense, onSuccess }) => {
   const { currentUser, recordActivity } = useAuthStore();
   const { summary, fetchWallet } = useWalletStore();
-  const { createIncome, isLoading } = useTransactionStore();
+  const {
+    categories,
+    selectedCategoryId,
+    selectCategory,
+    fetchCategories,
+    createIncome,
+    addCustomCategory,
+    editCategory,
+    removeCategory,
+    isLoading,
+  } = useTransactionStore();
 
   const accounts = summary.accounts.filter((a) => a.is_archived === 0);
   const [amount, setAmount] = useState(0);
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id ?? '');
+  const [day, setDay] = useState(toDayString(new Date()));
   const [provenance, setProvenance] = useState<IncomeProvenance>('SALARY');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [showAddAccount, setShowAddAccount] = useState(false);
+
+  useEffect(() => {
+    fetchCategories('INCOME');
+  }, []);
 
   useEffect(() => {
     if (!selectedAccountId && accounts.length > 0) setSelectedAccountId(accounts[0].id);
   }, [summary.accounts]);
 
-  useEffect(() => setFormError(null), [amount, selectedAccountId, provenance]);
+  useEffect(() => setFormError(null), [amount, selectedAccountId, provenance, selectedCategoryId]);
 
   const isLoan = provenance === 'LOAN';
 
@@ -59,13 +80,15 @@ export const NouveauRevenuScreen: React.FC<NouveauRevenuScreenProps> = ({ onClos
     if (!currentUser) return;
     recordActivity();
     if (amount <= 0) return setFormError('Saisissez un montant supérieur à 0 FCFA.');
-    if (!selectedAccountId) return setFormError('Choisissez le compte qui reçoit cet argent.');
+    if (!selectedAccountId) return setFormError('Choisissez le compte ou endroit qui reçoit cet argent.');
 
     const result = await createIncome({
       userId: currentUser.id,
       amount,
       accountId: selectedAccountId,
       provenance,
+      categoryId: selectedCategoryId || undefined,
+      date: dayToIsoWithCurrentTime(day),
       notes: notes.trim() || undefined,
     });
     if (!result) return setFormError("Impossible d'enregistrer le revenu. Réessayez.");
@@ -133,6 +156,18 @@ export const NouveauRevenuScreen: React.FC<NouveauRevenuScreenProps> = ({ onClos
           </View>
         </View>
 
+        <DatePickerField label="Date de l'entrée" value={day} onChange={setDay} />
+
+        <CategoryGrid
+          label="Catégorie d'entrée"
+          categories={categories}
+          selectedCategoryId={selectedCategoryId || ''}
+          onSelectCategory={selectCategory}
+          onAddCategory={async (name, icon, color) => !!(await addCustomCategory(name, icon, color, 'INCOME'))}
+          onEditCategory={(id, name, icon, color) => editCategory(id, { name, icon, color }, 'INCOME')}
+          onDeleteCategory={(id) => removeCategory(id, 'INCOME')}
+        />
+
         <View>
           <Text style={styles.sectionLabel}>
             Provenance de l'argent <Text style={{ color: colors.accent.danger }}>*</Text>
@@ -195,7 +230,8 @@ export const NouveauRevenuScreen: React.FC<NouveauRevenuScreenProps> = ({ onClos
           accounts={accounts}
           selectedAccountId={selectedAccountId}
           onSelectAccount={setSelectedAccountId}
-          label="Compte de destination"
+          label="Endroit / Compte de réception"
+          onAddAccount={() => setShowAddAccount(true)}
         />
       </ScrollView>
 
@@ -220,6 +256,8 @@ export const NouveauRevenuScreen: React.FC<NouveauRevenuScreenProps> = ({ onClos
           <Text style={styles.footNoteText}>Enregistrement local immédiat, même sans connexion</Text>
         </View>
       </View>
+
+      <AddAccountModal visible={showAddAccount} onClose={() => setShowAddAccount(false)} defaultDedicatedPlace />
     </SafeAreaView>
   );
 };

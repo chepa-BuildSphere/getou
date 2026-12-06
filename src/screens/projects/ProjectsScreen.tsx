@@ -4,19 +4,23 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { SafeAreaView, ScrollView, View, Text, Pressable, StyleSheet, RefreshControl } from 'react-native';
-import { ArrowLeft, Plus, PiggyBank, Lightbulb, Lock, CalendarDays, Target, CircleCheck, Clock, ArrowDownToLine, Ban, Database, Trophy } from 'lucide-react-native';
+import { SafeAreaView, ScrollView, View, Text, Pressable, StyleSheet, RefreshControl, Switch } from 'react-native';
+import { ArrowLeft, Plus, PiggyBank, Lightbulb, Lock, CalendarDays, Target, CircleCheck, Clock, ArrowDownToLine, Ban, Database, Trophy, BellRing, Pencil } from 'lucide-react-native';
 import { BudgetGauge } from '../../components/budget/BudgetGauge';
 import { MoneyActionModal } from '../../components/common/MoneyActionModal';
 import { ProjectEditorModal } from '../../components/projects/ProjectEditorModal';
+import { SavingsReminderModal } from '../../components/projects/SavingsReminderModal';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCommitmentStore } from '../../store/useCommitmentStore';
 import { useWalletStore } from '../../store/useWalletStore';
+import { useSavingsReminderStore } from '../../store/useSavingsReminderStore';
 import { useNavStore } from '../../store/useNavStore';
 import { showToast } from '../../store/useToastStore';
 import { PRIORITY_LABELS, STATUS_LABELS, ProjectStatus, daysLeft, pickAdviceProject, progress } from '../../services/projects/projectCore';
+import { SAVINGS_RECURRENCE_LABELS } from '../../services/savings/savingsReminderCore';
 import { ProjectRecord } from '../../services/projects/projectRepo';
 import { parseDay } from '../../services/agenda/deadlineCore';
+import { SavingsReminder } from '../../types/database';
 import { colors, radii, spacing, typography, formatFCFA } from '../../theme/tokens';
 
 type Tab = 'ALL' | ProjectStatus;
@@ -26,9 +30,16 @@ export const ProjectsScreen: React.FC = () => {
   const { currentUser, recordActivity } = useAuthStore();
   const { projects, refresh, isLoading, fund, withdraw, abandon } = useCommitmentStore();
   const { summary, fetchWallet } = useWalletStore();
+  const {
+    reminders,
+    refresh: refreshReminders,
+    toggle: toggleReminder,
+    markPaidAndAdvance,
+  } = useSavingsReminderStore();
   const { goBack } = useNavStore();
   const [tab, setTab] = useState<Tab>('ALL');
   const [creating, setCreating] = useState(false);
+  const [reminderModal, setReminderModal] = useState<{ editing?: SavingsReminder | null } | null>(null);
   const [money, setMoney] = useState<{ project: ProjectRecord; mode: 'fund' | 'withdraw' } | null>(null);
   const [confirmAbandon, setConfirmAbandon] = useState<string | null>(null);
   const uid = currentUser?.id ?? '';
@@ -37,6 +48,7 @@ export const ProjectsScreen: React.FC = () => {
     if (!uid) return;
     refresh(uid);
     fetchWallet(uid);
+    refreshReminders(uid);
   }, [uid]);
 
   const now = new Date();
@@ -141,7 +153,7 @@ export const ProjectsScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => { if (uid) refresh(uid); }} />} onTouchStart={recordActivity}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => { if (uid) { refresh(uid); refreshReminders(uid); } }} />} onTouchStart={recordActivity}>
         <View style={styles.hero}>
           <View style={styles.heroTop}>
             <View style={styles.inline}>
@@ -224,6 +236,77 @@ export const ProjectsScreen: React.FC = () => {
           </View>
         ) : null}
 
+        {/* Rappels personnalisés de paiement d'épargne */}
+        <View style={styles.reminderSection}>
+          <View style={styles.reminderHeader}>
+            <View style={styles.inline}>
+              <BellRing size={18} color={colors.primary.DEFAULT} />
+              <Text style={styles.reminderSectionTitle}>Rappels d'épargne personnalisés</Text>
+            </View>
+            <Pressable
+              onPress={() => setReminderModal({})}
+              accessibilityRole="button"
+              style={styles.reminderAddBtn}
+            >
+              <Plus size={14} color={colors.text.inverted} />
+              <Text style={styles.reminderAddText}>Rappel</Text>
+            </Pressable>
+          </View>
+
+          {reminders.length === 0 ? (
+            <Pressable onPress={() => setReminderModal({})} style={styles.reminderEmpty}>
+              <Text style={styles.reminderEmptyText}>
+                Programmez vos propres rappels de paiement d'épargne (montant, date, heure, détails personnalisés).
+              </Text>
+            </Pressable>
+          ) : (
+            reminders.map((rem) => (
+              <View key={rem.id} style={[styles.reminderCard, !rem.is_active && { opacity: 0.6 }]}>
+                <View style={styles.reminderTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.reminderTitle}>{rem.title}</Text>
+                    <Text style={styles.reminderMeta}>
+                      {formatFCFA(rem.amount)} · {parseDay(rem.remind_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à {rem.remind_time} · {SAVINGS_RECURRENCE_LABELS[rem.recurrence]}
+                    </Text>
+                    {rem.message ? <Text style={styles.reminderMsg}>{rem.message}</Text> : null}
+                    {rem.project_title || rem.account_name ? (
+                      <Text style={styles.reminderLinks}>
+                        {[rem.project_title, rem.account_name].filter(Boolean).join(' → ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Switch
+                    value={!!rem.is_active}
+                    onValueChange={(v) => {
+                      void toggleReminder(uid, rem.id, v);
+                    }}
+                    trackColor={{ false: colors.surface.border, true: colors.primary.DEFAULT }}
+                  />
+                </View>
+                <View style={styles.reminderActions}>
+                  <Pressable
+                    onPress={async () => {
+                      await markPaidAndAdvance(uid, rem.id);
+                      showToast({ kind: 'success', title: 'Versement noté', message: rem.recurrence === 'NONE' ? 'Rappel terminé.' : 'Rappel avancé à la prochaine échéance.' });
+                    }}
+                    style={styles.reminderDoneBtn}
+                  >
+                    <CircleCheck size={14} color={colors.primary.DEFAULT} />
+                    <Text style={styles.reminderDoneText}>Marquer versé</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setReminderModal({ editing: rem })}
+                    style={styles.reminderEditBtn}
+                  >
+                    <Pencil size={14} color={colors.text.secondary} />
+                    <Text style={styles.reminderEditText}>Modifier</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+
         <View style={styles.footNote}>
           <Database size={14} color={colors.text.secondary} />
           <Text style={styles.footNoteText}>Données enregistrées sur ce téléphone, même sans connexion.</Text>
@@ -231,6 +314,11 @@ export const ProjectsScreen: React.FC = () => {
       </ScrollView>
 
       <ProjectEditorModal visible={creating} onClose={() => setCreating(false)} />
+      <SavingsReminderModal
+        visible={!!reminderModal}
+        editing={reminderModal?.editing ?? null}
+        onClose={() => setReminderModal(null)}
+      />
       <MoneyActionModal
         visible={!!money}
         title={money?.mode === 'fund' ? `Alimenter · ${money?.project.title}` : `Retirer · ${money?.project.title}`}
@@ -324,4 +412,66 @@ const styles = StyleSheet.create({
   adviceLinkText: { fontSize: typography.sizes.bodySm, fontWeight: typography.weights.bold, color: colors.primary.DEFAULT, textDecorationLine: 'underline' },
   footNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   footNoteText: { fontSize: typography.sizes.caption, color: colors.text.secondary },
+  reminderSection: {
+    backgroundColor: colors.surface.card,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.surface.border,
+    padding: spacing.base,
+    gap: spacing.sm,
+  },
+  reminderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  reminderSectionTitle: { fontSize: typography.sizes.body, fontWeight: typography.weights.bold, color: colors.primary.dark },
+  reminderAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary.DEFAULT,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+  },
+  reminderAddText: { fontSize: typography.sizes.caption, fontWeight: typography.weights.bold, color: colors.text.inverted },
+  reminderEmpty: {
+    backgroundColor: colors.surface.muted,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+  },
+  reminderEmptyText: { fontSize: typography.sizes.bodySm, color: colors.text.secondary, lineHeight: 19 },
+  reminderCard: {
+    backgroundColor: colors.surface.canvas,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.surface.border,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  reminderTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  reminderTitle: { fontSize: typography.sizes.body, fontWeight: typography.weights.bold, color: colors.text.primary },
+  reminderMeta: { fontSize: typography.sizes.caption, fontWeight: typography.weights.semibold, color: colors.primary.DEFAULT, marginTop: 2 },
+  reminderMsg: { fontSize: typography.sizes.caption, color: colors.text.secondary, marginTop: 3 },
+  reminderLinks: { fontSize: typography.sizes.caption, color: colors.text.muted, marginTop: 2 },
+  reminderActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  reminderDoneBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary.subtle,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  reminderDoneText: { fontSize: typography.sizes.caption, fontWeight: typography.weights.bold, color: colors.primary.DEFAULT },
+  reminderEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surface.card,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.surface.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  reminderEditText: { fontSize: typography.sizes.caption, fontWeight: typography.weights.semibold, color: colors.text.secondary },
 });

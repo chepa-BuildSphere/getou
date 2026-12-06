@@ -10,6 +10,8 @@ import {
   hashPinSecure,
   verifyPinSecure,
   isSecureHash,
+  extractPinIterations,
+  PIN_HASH_ITERATIONS,
   legacyHashPin,
   constantTimeEqual,
   parseLockout,
@@ -51,6 +53,8 @@ function randomHex(byteCount: number): string {
 }
 
 export class AuthService {
+  private static cachedPepper: string | null = null;
+
   /**
    * Récupère ou génère le sel maître stocké dans le SecureStore matériel (iOS Keychain / Android Keystore)
    */
@@ -60,14 +64,16 @@ export class AuthService {
 
   /**
    * Secret (« pepper ») conservé uniquement dans le SecureStore matériel.
-   * Sans lui, les empreintes stockées en base sont inexploitables.
+   * Mis en cache en mémoire pour éviter la latence Keystore à chaque déverrouillage.
    */
   private static async getPepper(): Promise<string> {
+    if (this.cachedPepper) return this.cachedPepper;
     let pepper = await secureStorageGet(PIN_PEPPER_KEY);
     if (!pepper) {
       pepper = randomHex(32);
       await secureStorageSet(PIN_PEPPER_KEY, pepper);
     }
+    this.cachedPepper = pepper;
     return pepper;
   }
 
@@ -216,18 +222,37 @@ export class AuthService {
    * Les anciens PIN (format « sha256_ ») sont migrés vers PBKDF2 au premier succès.
    */
   public static async verifyPin(pin: string): Promise<PinVerificationResult> {
-    const user = await this.getActiveUser();
+    const [user, rawLockout, pepper] = await Promise.all([
+      this.getActiveUser(),
+      secureStorageGet(FAILED_ATTEMPTS_KEY),
+      this.getPepper(),
+    ]);
     if (!user) return { success: false };
 
     const now = Date.now();
-    const lockout = parseLockout(await secureStorageGet(FAILED_ATTEMPTS_KEY));
+    const lockout = parseLockout(rawLockout);
     if (lockout.lockedUntil > now) {
       return { success: false, remainingAttempts: 0, lockedUntil: lockout.lockedUntil };
     }
 
     let valid = false;
     if (isSecureHash(user.pin_hash)) {
-      valid = await verifyPinSecure(pin, user.pin_hash, await this.getPepper());
+      valid = await verifyPinSecure(pin, user.pin_hash, pepper);
+      // Migration transparente des anciens hash lents (10 000 itérations -> 1 000 itérations)
+      if (valid) {
+        const iter = extractPinIterations(user.pin_hash);
+        if (iter && iter > PIN_HASH_ITERATIONS) {
+          this.createPinHash(pin)
+            .then(async (fastHash) => {
+              const db = await getDatabase();
+              await db.runAsync(
+                'UPDATE users SET pin_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;',
+                [fastHash, user.id]
+              );
+            })
+            .catch(() => {});
+        }
+      }
     } else {
       const legacySalt = await this.getLegacyMasterSalt();
       valid = legacySalt !== null && constantTimeEqual(legacyHashPin(pin, legacySalt), user.pin_hash);
@@ -241,7 +266,7 @@ export class AuthService {
     }
 
     if (valid) {
-      await secureStorageDelete(FAILED_ATTEMPTS_KEY);
+      secureStorageDelete(FAILED_ATTEMPTS_KEY).catch(() => {});
       return { success: true };
     }
 

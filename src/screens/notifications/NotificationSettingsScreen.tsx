@@ -5,10 +5,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView, ScrollView, View, Text, Pressable, Switch, StyleSheet, ActivityIndicator } from 'react-native';
-import { ArrowLeft, BellRing, Lock, ReceiptText, ChartPie, CloudUpload, EyeOff, Send, ShieldCheck, Smartphone, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, BellRing, Lock, ReceiptText, ChartPie, CloudUpload, EyeOff, Send, ShieldCheck, Smartphone, Sparkles, PiggyBank } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAlertStore } from '../../store/useAlertStore';
 import { useAgendaStore } from '../../store/useAgendaStore';
+import { useSavingsReminderStore } from '../../store/useSavingsReminderStore';
 import { useNavStore } from '../../store/useNavStore';
 import { showToast } from '../../store/useToastStore';
 import { AlertPrefs, maskAmounts } from '../../services/alerts/alertCore';
@@ -22,6 +23,11 @@ const GROUPS: { title: string; Icon: typeof BellRing; items: { key: keyof AlertP
     title: 'Factures & échéances',
     Icon: ReceiptText,
     items: [{ key: 'deadlineReminders', label: "Rappels d'échéances", hint: "À l'heure et au moment choisis pour chaque échéance (jour J, veille…)" }],
+  },
+  {
+    title: 'Rappels de paiement d’épargne',
+    Icon: PiggyBank,
+    items: [{ key: 'savingsReminders', label: "Rappels personnalisés d'épargne", hint: 'Vos notifications programmées avec vos montants et messages' }],
   },
   {
     title: 'Dépenses & plafonds',
@@ -63,7 +69,8 @@ export const NotificationSettingsScreen: React.FC = () => {
   const { currentUser, recordActivity } = useAuthStore();
   const { prefs, loadPrefs, updatePrefs, alerts, refresh } = useAlertStore();
   const { rescheduleAll } = useAgendaStore();
-  const { goBack } = useNavStore();
+  const { rescheduleAll: rescheduleSavings } = useSavingsReminderStore();
+  const { goBack, navigate } = useNavStore();
   const [permission, setPermission] = useState<Permission>('unsupported');
   const [busy, setBusy] = useState(false);
 
@@ -78,6 +85,7 @@ export const NotificationSettingsScreen: React.FC = () => {
     await updatePrefs({ [key]: value });
     // Les rappels déjà programmés suivent le nouveau réglage (activation, texte masqué)
     if ((key === 'deadlineReminders' || key === 'hideAmounts') && currentUser) await rescheduleAll(currentUser.id);
+    if ((key === 'savingsReminders' || key === 'hideAmounts') && currentUser) await rescheduleSavings(currentUser.id);
   };
 
   const allow = async () => {
@@ -206,6 +214,11 @@ export const NotificationSettingsScreen: React.FC = () => {
             <Switch value={prefs.hideAmounts} onValueChange={(v) => toggle('hideAmounts', v)} trackColor={{ false: colors.surface.border, true: colors.primary.DEFAULT }} accessibilityLabel="Masquer les montants" />
           </View>
         </View>
+
+        <Pressable onPress={() => navigate('PROJECTS')} accessibilityRole="button" style={[styles.test, { backgroundColor: colors.brands.waveBg }]}>
+          <PiggyBank size={18} color={colors.primary.DEFAULT} />
+          <Text style={styles.testText}>Configurer mes rappels d'épargne</Text>
+        </Pressable>
 
         <Pressable onPress={sendTest} disabled={!notificationsSupported || busy} accessibilityRole="button" style={({ pressed }) => [styles.test, (!notificationsSupported || busy) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
           {busy ? <ActivityIndicator color={colors.primary.DEFAULT} /> : <Send size={18} color={colors.primary.DEFAULT} />}

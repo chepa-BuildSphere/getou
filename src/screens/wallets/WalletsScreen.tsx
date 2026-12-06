@@ -19,8 +19,10 @@ import {
   Lock,
   Archive,
   ShieldHalf,
+  Pencil,
 } from 'lucide-react-native';
 import { AddAccountModal } from '../../components/account/AddAccountModal';
+import { EditAccountModal } from '../../components/account/EditAccountModal';
 import { TransferModal } from '../../components/account/TransferModal';
 import { DeleteAccountModal } from '../settings/DeleteAccountModal';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -48,6 +50,7 @@ export const WalletsScreen: React.FC = () => {
   const { summary, fetchWallet, isLoading } = useWalletStore();
   const [showAdd, setShowAdd] = useState(false);
   const [transferFrom, setTransferFrom] = useState<string | null>(null);
+  const [toEdit, setToEdit] = useState<Account | null>(null);
   const [toClose, setToClose] = useState<Account | null>(null);
 
   useEffect(() => {
@@ -180,7 +183,10 @@ export const WalletsScreen: React.FC = () => {
                   <Pressable onPress={() => setTransferFrom(child.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Virer depuis ${child.name}`} style={styles.childAction}>
                     <ArrowLeftRight size={16} color={colors.primary.DEFAULT} />
                   </Pressable>
-                  <Pressable onPress={() => setToClose(child)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clôturer ${child.name}`} style={styles.childAction}>
+                  <Pressable onPress={() => setToEdit(child)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Modifier ${child.name}`} style={styles.childAction}>
+                    <Pencil size={16} color={colors.text.secondary} />
+                  </Pressable>
+                  <Pressable onPress={() => setToClose(child)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Supprimer ${child.name}`} style={styles.childAction}>
                     <Archive size={16} color={colors.text.secondary} />
                   </Pressable>
                 </View>
@@ -191,9 +197,13 @@ export const WalletsScreen: React.FC = () => {
                   <ArrowLeftRight size={15} color={colors.primary.DEFAULT} />
                   <Text style={styles.actionText}>Virement</Text>
                 </Pressable>
-                <Pressable onPress={() => setToClose(account)} accessibilityRole="button" accessibilityLabel={`Clôturer ${account.name}`} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
+                <Pressable onPress={() => setToEdit(account)} accessibilityRole="button" accessibilityLabel={`Modifier ${account.name}`} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
+                  <Pencil size={15} color={colors.primary.dark} />
+                  <Text style={[styles.actionText, { color: colors.primary.dark }]}>Modifier</Text>
+                </Pressable>
+                <Pressable onPress={() => setToClose(account)} accessibilityRole="button" accessibilityLabel={`Supprimer ${account.name}`} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
                   <Archive size={15} color={colors.text.secondary} />
-                  <Text style={[styles.actionText, { color: colors.text.secondary }]}>Clôturer</Text>
+                  <Text style={[styles.actionText, { color: colors.text.secondary }]}>Supprimer</Text>
                 </Pressable>
               </View>
             </View>
@@ -213,6 +223,7 @@ export const WalletsScreen: React.FC = () => {
       </ScrollView>
 
       <AddAccountModal visible={showAdd} onClose={() => setShowAdd(false)} />
+      <EditAccountModal visible={!!toEdit} account={toEdit} onClose={() => setToEdit(null)} />
       <TransferModal visible={transferFrom !== null} initialFromId={transferFrom || undefined} onClose={() => setTransferFrom(null)} />
       <DeleteAccountModal
         visible={!!toClose}

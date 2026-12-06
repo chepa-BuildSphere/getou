@@ -46,9 +46,14 @@ export function defaultAccountName(type: AccountType, kind: AccountSubType): str
 interface AddAccountModalProps {
   visible: boolean;
   onClose: () => void;
+  defaultDedicatedPlace?: boolean;
 }
 
-export const AddAccountModal: React.FC<AddAccountModalProps> = ({ visible, onClose }) => {
+export const AddAccountModal: React.FC<AddAccountModalProps> = ({
+  visible,
+  onClose,
+  defaultDedicatedPlace = false,
+}) => {
   const keyboardHeight = useKeyboardHeight();
   const { currentUser, recordActivity } = useAuthStore();
   const { summary, createAccount, isLoading } = useWalletStore();
@@ -61,13 +66,20 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({ visible, onClo
 
   useEffect(() => {
     if (!visible) return;
-    setType('WAVE');
-    setKind('MAIN');
-    setName(defaultAccountName('WAVE', 'MAIN'));
-    setNameTouched(false);
+    if (defaultDedicatedPlace) {
+      setType('CASH');
+      setKind('MAIN');
+      setName('Caisse Déplacements');
+      setNameTouched(true);
+    } else {
+      setType('WAVE');
+      setKind('MAIN');
+      setName(defaultAccountName('WAVE', 'MAIN'));
+      setNameTouched(false);
+    }
     setBalance(0);
     setError(null);
-  }, [visible]);
+  }, [visible, defaultDedicatedPlace]);
 
   // Le nom suit le type tant que l'utilisateur ne l'a pas modifié lui-même
   useEffect(() => {
@@ -140,7 +152,24 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({ visible, onClo
               })}
             </View>
 
-            <Text style={styles.label}>Nom du compte</Text>
+            <Text style={styles.label}>Nom du compte / de l'endroit</Text>
+            <View style={styles.presetRow}>
+              {['Caisse Déplacements', 'Fonds Interventions', 'Enveloppe Bara'].map((preset) => (
+                <Pressable
+                  key={preset}
+                  onPress={() => {
+                    setType('CASH');
+                    setKind('MAIN');
+                    setName(preset);
+                    setNameTouched(true);
+                    setError(null);
+                  }}
+                  style={[styles.presetPill, name === preset && styles.presetPillOn]}
+                >
+                  <Text style={[styles.presetText, name === preset && styles.presetTextOn]}>{preset}</Text>
+                </Pressable>
+              ))}
+            </View>
             <TextInput
               value={name}
               onChangeText={(t) => {
@@ -211,6 +240,16 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, borderWidth: 1, borderColor: colors.surface.border },
   chipText: { fontSize: typography.sizes.bodySm, color: colors.text.primary },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
+  presetPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    backgroundColor: colors.brands.waveBg,
+  },
+  presetPillOn: { backgroundColor: colors.primary.subtle, borderWidth: 1, borderColor: colors.primary.DEFAULT },
+  presetText: { fontSize: typography.sizes.caption, color: colors.text.secondary, fontWeight: typography.weights.medium },
+  presetTextOn: { color: colors.primary.DEFAULT, fontWeight: typography.weights.bold },
   kinds: { flexDirection: 'row', gap: spacing.sm },
   kind: {
     flex: 1,

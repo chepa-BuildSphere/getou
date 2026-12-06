@@ -26,6 +26,7 @@ export interface AlertRecord {
 /** Réglages des notifications (stockés sur le téléphone). */
 export interface AlertPrefs {
   deadlineReminders: boolean;
+  savingsReminders: boolean;
   budgetThreshold: boolean;
   budgetOver: boolean;
   backupSuccess: boolean;
@@ -41,6 +42,7 @@ export interface AlertPrefs {
 
 export const DEFAULT_ALERT_PREFS: AlertPrefs = {
   deadlineReminders: true,
+  savingsReminders: true,
   budgetThreshold: true,
   budgetOver: true,
   backupSuccess: false,

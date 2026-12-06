@@ -84,6 +84,24 @@ export async function executeTransfer(
     [transferId, p.userId, amount, from.id, to.id, date, p.notes?.trim() || `${from.name} → ${to.name}`, now, now]
   );
 
+  await db.run(
+    `INSERT INTO audit_log (transaction_id, action, new_data, reason, modified_at)
+     VALUES (?, 'CREATE', ?, 'Virement interne', ?);`,
+    [
+      transferId,
+      JSON.stringify({
+        amount,
+        account_id: from.id,
+        account_name: from.name,
+        destination_account_id: to.id,
+        destination_account_name: to.name,
+        date,
+        notes: p.notes?.trim() || `${from.name} → ${to.name}`,
+      }),
+      now,
+    ]
+  );
+
   let feesId: string | null = null;
   if (fees > 0) {
     await db.run(
@@ -95,6 +113,23 @@ export async function executeTransfer(
       `INSERT INTO transactions (id, user_id, amount, account_id, destination_account_id, category_id, type, nature, urgency, provenance, date, notes, is_deleted, created_at, updated_at)
        VALUES (?, ?, ?, ?, NULL, ?, 'EXPENSE', 'REGULAR', 'NORMAL', NULL, ?, ?, 0, ?, ?);`,
       [feesId, p.userId, fees, from.id, FEES_CATEGORY.id, date, `Frais de virement vers ${to.name}`, now, now]
+    );
+    await db.run(
+      `INSERT INTO audit_log (transaction_id, action, new_data, reason, modified_at)
+       VALUES (?, 'CREATE', ?, 'Frais de virement', ?);`,
+      [
+        feesId,
+        JSON.stringify({
+          amount: fees,
+          account_id: from.id,
+          account_name: from.name,
+          category_id: FEES_CATEGORY.id,
+          category_name: FEES_CATEGORY.name,
+          date,
+          notes: `Frais de virement vers ${to.name}`,
+        }),
+        now,
+      ]
     );
   }
 

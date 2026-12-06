@@ -5,8 +5,25 @@
 
 import { getDatabase, withTransaction } from '../db/database';
 import * as Crypto from 'expo-crypto';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { executeTransfer, TransferParams } from './transferCore';
+import {
+  AccountConditions,
+  inspectAccountConditions,
+  updateAccountDetails,
+  hardDeleteAccount as coreHardDeleteAccount,
+} from './accountCore';
 import { Account, AccountType, AccountSubType } from '../../types/database';
+
+function adaptDb(db: SQLiteDatabase) {
+  return {
+    all: <T,>(sql: string, p: unknown[] = []) => db.getAllAsync<T>(sql, p as never[]),
+    get: <T,>(sql: string, p: unknown[] = []) => db.getFirstAsync<T>(sql, p as never[]),
+    run: async (sql: string, p: unknown[] = []) => {
+      await db.runAsync(sql, p as never[]);
+    },
+  };
+}
 
 export interface WalletSummary {
   totalBalance: number;
@@ -244,6 +261,27 @@ export class AccountService {
         params,
         () => Crypto.randomUUID()
       );
+    });
+  }
+
+  public static async inspectConditions(userId: string, accountId: string): Promise<AccountConditions> {
+    const db = await getDatabase();
+    return inspectAccountConditions(adaptDb(db), userId, accountId);
+  }
+
+  public static async updateAccount(
+    userId: string,
+    accountId: string,
+    params: { name: string; type: AccountType; subType: AccountSubType; balance?: number }
+  ): Promise<Account> {
+    return withTransaction(async (txDb) => {
+      return updateAccountDetails(adaptDb(txDb), userId, accountId, params);
+    });
+  }
+
+  public static async hardDeleteAccount(userId: string, accountId: string): Promise<void> {
+    return withTransaction(async (txDb) => {
+      return coreHardDeleteAccount(adaptDb(txDb), userId, accountId);
     });
   }
 }

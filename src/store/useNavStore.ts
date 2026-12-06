@@ -11,6 +11,7 @@ export type TabScreen = (typeof TAB_SCREENS)[number];
 
 /** Modules secondaires ouverts depuis l'onglet « Plus ». */
 export type ModuleScreen =
+  | 'OPERATIONS'
   | 'DEBTS'
   | 'PROJECTS'
   | 'AGENDA'

@@ -19,6 +19,7 @@ import { WalletsScreen } from './src/screens/wallets/WalletsScreen';
 import { BudgetsScreen } from './src/screens/budgets/BudgetsScreen';
 import { StocksScreen } from './src/screens/stocks/StocksScreen';
 import { AnalyticsScreen } from './src/screens/analytics/AnalyticsScreen';
+import { OperationsScreen } from './src/screens/operations/OperationsScreen';
 import { AgendaScreen } from './src/screens/agenda/AgendaScreen';
 import { DeadlineAlertScreen } from './src/screens/agenda/DeadlineAlertScreen';
 import { useAgendaStore } from './src/store/useAgendaStore';
@@ -27,6 +28,7 @@ import { DebtsScreen } from './src/screens/debts/DebtsScreen';
 import { ProjectsScreen } from './src/screens/projects/ProjectsScreen';
 import { NotificationSettingsScreen } from './src/screens/notifications/NotificationSettingsScreen';
 import { initDeadlineNotifications, listenDeadlineTaps } from './src/services/agenda/deadlineNotifications';
+import { listenSavingsReminderTaps } from './src/services/savings/savingsNotifications';
 import { ToastHost } from './src/components/common/ToastHost';
 import { SplashScreen } from './src/screens/onboarding/SplashScreen';
 import { OnboardingScreen } from './src/screens/onboarding/OnboardingScreen';
@@ -48,6 +50,7 @@ const IS_AUTH_POPUP = WebBrowser.maybeCompleteAuthSession().type === 'success';
  * notifications ne soient tronqués derrière la caméra ou les icônes système (WiFi, horloge).
  * Utilise Math.max avec 44 dp pour couvrir les caméras en poinçon et encoches modernes.
  */
+const TOP_SCREEN_MARGIN = 20;
 const ANDROID_STATUS_BAR = Platform.OS === 'android' ? Math.max(StatusBar.currentHeight ?? 0, 44) : 0;
 
 /** Durée minimale d'affichage du splash, pour éviter un simple flash à l'écran. */
@@ -110,14 +113,21 @@ export default function App() {
     setup();
   }, []);
 
-  // 1 bis. Rappels d'échéances : toucher une notification ouvre l'écran de règlement
+  // 1 bis. Rappels d'échéances et d'épargne : toucher une notification ouvre l'écran correspondant
   useEffect(() => {
     if (IS_AUTH_POPUP) return;
     initDeadlineNotifications().catch(() => {});
-    return listenDeadlineTaps((deadlineId) => {
+    const unsubDeadlines = listenDeadlineTaps((deadlineId) => {
       useAgendaStore.getState().setFocus(deadlineId);
       useNavStore.getState().navigate('DEADLINE_ALERT');
     });
+    const unsubSavings = listenSavingsReminderTaps(() => {
+      useNavStore.getState().navigate('PROJECTS');
+    });
+    return () => {
+      unsubDeadlines();
+      unsubSavings();
+    };
   }, []);
 
   // 2. Gestion de l'inactivité (Timeout 3 minutes)
@@ -293,6 +303,8 @@ export default function App() {
     screen = <AgendaScreen />;
   } else if (currentView === 'ANALYTICS') {
     screen = <AnalyticsScreen />;
+  } else if (currentView === 'OPERATIONS') {
+    screen = <OperationsScreen />;
   } else if (currentView === 'DEADLINE_ALERT') {
     screen = <DeadlineAlertScreen />;
   } else if (currentView === 'BUDGETS') {
@@ -329,6 +341,6 @@ const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
     backgroundColor: colors.surface.canvas,
-    paddingTop: ANDROID_STATUS_BAR,
+    paddingTop: ANDROID_STATUS_BAR + TOP_SCREEN_MARGIN,
   },
 });
